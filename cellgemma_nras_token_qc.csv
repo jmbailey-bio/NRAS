@@ -1,0 +1,6 @@
+run_id,perturbation,n_raw_tokens,n_valid_tokens,n_unique_genes,n_duplicate_genes,n_up,n_down,pct_up,n_malformed,malformed_detail,n_ribosomal_translation,pct_ribosomal,last_down_token_index,sign_collapse_flag
+binimetinib,binimetinib,512,512,499,13,256,256,50.0,0,,55,10.74,511,False
+trametinib,trametinib,512,512,502,10,256,256,50.0,0,,9,1.76,511,False
+daraxonrasib_rmc6236,daraxonrasib RMC-6236 RAS(ON) tri-complex inhibitor,512,511,505,6,256,255,50.1,1,idx=511:'-',7,1.37,509,False
+nras_crispr_ko,NRAS CRISPR knockout,512,512,498,14,256,256,50.0,0,,5,0.98,511,False
+naporafenib_trametinib,naporafenib + trametinib,512,512,495,17,494,18,96.48,0,,6,1.17,35,True

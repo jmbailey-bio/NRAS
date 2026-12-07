@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: "Oncogenic NRAS Translational Pharmacology: Isoform Dependency, Multi-Cohort Transcriptomics, Real-World MEK/RAF Pharmacovigilance, and 3D Exit-Vector Degrader Design"
+message: "If you use this study, code, or datasets, please cite this repository and preprint."
+type: software
+authors:
+  - family-names: Bailey
+    given-names: Jacob M.
+    orcid: "https://orcid.org/0009-0000-6433-5772"
+    affiliation: "Independent Researcher"
+repository-code: "https://github.com/jmbailey-bio/NRAS"
+license: CC-BY-4.0
+date-released: "2026-12-07"
+keywords:
+  - NRAS
+  - melanoma
+  - SHOC2
+  - RAF1
+  - binimetinib
+  - trametinib
+  - naporafenib
+  - daraxonrasib
+  - pharmacovigilance
+  - PROTAC

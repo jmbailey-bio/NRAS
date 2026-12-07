@@ -1,0 +1,17 @@
+pdb,group,resolution_A,spacegroup,target_chain,bioasm1_chains,engineered_muts,r61_resolved,r95_identity,ligand_ccd,n_lig_heavy_atoms,n_zero_occ_atoms_excluded,lig_sasa_iso_A2,lig_sasa_bioasm1_A2,lig_sasa_crystal14A_A2,delta_iso_to_bio_A2,delta_bio_to_crys_A2,n_crystal_sym_images_14A,min_dist_lig_to_r95_A,min_dist_lig_to_r61_A,top_exit_atom,top_exit_atom_bioasm1_sasa_A2,n_resolved_nz_surface_lys_30A,k61_nz_sasa_A2,shoc2_interface_buried_A2,note
+3CON,NRAS_Apo_State,1.65,P 63,A,A,None (WT),DISORDERED,LEU,None,0,0,,,,,,0,,,,,0,,,Human NRAS WT-GDP (Switch-II aa 61-71 disordered)
+5UHV,NRAS_Apo_State,1.67,P 32 2 1,A,A,None (WT),GLN,LEU,None,0,0,,,,,,0,,,,,0,,,Human NRAS WT-GppNHp (active GTP-analog state)
+8VM2,NRAS_Mutant_State,1.74,I 1 2 1,A,A,Q61K (oncogenic),LYS,LEU,None,0,0,,,,,,0,,,,,0,38.96,,Human NRAS Q61K-GTP (dominant melanoma allele; neo-K61)
+6E6H,NRAS_Mutant_State,1.99,C 1 2 1,A,A,G13D (oncogenic),DISORDERED,LEU,None,0,0,,,,,,0,,,,,0,,,Human NRAS G13D-GppNHp (Switch-II aa 61-68 disordered)
+9BTM,NRAS_SHOC2_Complex,2.73,P 21 21 21,A,B+A,Q61R (oncogenic),ARG,LEU,None,0,0,,,,,,0,,,,,0,,833.83,Human NRAS Q61R-GTP + SHOC2 (aa 86-576; Rank #1 DepMap co-dep)
+9BG8,RAS_ON_TriComplex,1.2,P 21 21 21,A,A+D,Q61R (oncogenic),ARG,LEU,A1AHB,58,0,632.73,163.4,137.55,469.33,25.85,7,14.92,3.36,A1AHB:C39,43.78,5,,,"NRAS Q61R-GNP + CypA + Daraxonrasib (RMC-6236, A1AHB)"
+9BG3,RAS_ON_TriComplex,1.33,P 21 21 21,A,A+D,Q61K (oncogenic),LYS,LEU,A1AHB,58,0,678.78,181.86,132.97,496.92,48.89,7,14.99,3.51,A1AHB:C39,44.53,6,15.72,,"NRAS Q61K-GNP + CypA + Daraxonrasib (RMC-6236, A1AHB)"
+9BGD,RAS_ON_TriComplex,1.76,P 21 21 21,A,A+D,Q61L (oncogenic),LEU,LEU,A1AHB,58,0,687.01,189.79,150.44,497.22,39.35,8,15.71,3.38,A1AHB:C39,49.06,5,,,"NRAS Q61L-GNP + CypA + Daraxonrasib (RMC-6236, A1AHB)"
+8TBI,RAS_ON_TriComplex,1.59,P 21 21 21,A,A+D,None (WT),GLN,LEU,ZNI,62,0,718.38,208.83,130.25,509.55,78.58,8,15.15,3.56,ZNI:C37,48.31,5,,,NRAS WT-GNP + CypA + RMC-7977 (ZNI)
+9Y1X,Direct_NRAS_SwitchII,1.72,P 1 21 1,A,A,G12D + C118S (engineered),GLN,LEU,A1CRW,39,0,87.46,87.46,74.05,0.0,13.41,8,3.59,4.19,A1CRW:O01,39.51,7,,,NRAS G12D(C118S)-GDP + IACS-56676 (A1CRW; Switch-II Leu95 binder)
+9Y3W,Direct_NRAS_SwitchII,1.56,P 1 21 1,A,A,G12D + C118S (engineered),GLN,LEU,A1CSD,36,0,54.46,54.46,54.46,0.0,0.0,9,3.67,3.22,A1CSD:C02,24.15,7,,,NRAS G12D(C118S)-GDP + Compound 13 (A1CSD; Switch-II Leu95 binder)
+6ZIZ,Direct_NRAS_Allosteric,1.78,C 1 2 1,A,A,Q61R (oncogenic),ARG,LEU,EZZ,24,0,156.48,156.48,99.31,0.0,57.17,8,16.36,12.53,EZZ:C24,34.72,7,,,NRAS Q61R-GTP + Compound 18 (EZZ; Switch-I/II allosteric pocket)
+8AZV,KRAS_His95_Comparator,1.05,P 21 21 2,A,A,None (KRAS WT),GLN,HIS,OFU,33,0,170.71,170.71,149.57,0.0,21.14,8,3.17,4.31,OFU:C1,50.57,8,,,KRAS WT-GDP + BI-2865 (OFU; His95 H-bond isoform selectivity control)
+7M0U,Downstream_MEK1,3.09,P 31 2 1,B,A+B,BRAF(16-mut):MEK1,N/A,N/A,QO7,27,0,37.6,37.6,37.6,0.0,0.0,4,,,QO7:C01,18.87,15,,,BRAF:MEK1 + AMP-PNP + Binimetinib (QO7)
+7JUX,Downstream_MEK1,3.34,P 61 2 2,C,A+C,KSR1:MEK1,N/A,N/A,QOM,37,0,110.61,70.37,70.37,40.24,0.0,3,,,QOM:C37,9.81,17,,,KSR1:MEK1 + AMP-PNP + Trametinib (QOM)
+6N0P,Downstream_PanRAF,2.37,P 41 21 2,A,A,BRAF R509H-WT dimer,N/A,N/A,K81,36,0,79.18,79.18,79.18,0.0,0.0,8,,,K81:O35,22.1,12,,,"BRAF kinase dimer + Naporafenib (LXH254, K81)"
