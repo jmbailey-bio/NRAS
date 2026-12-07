@@ -338,10 +338,10 @@ def make_fig3() -> None:
         ("h2h", "trametinib_mono_vs_dabra_tram", "Pyrexia_StrictPT", "Tram Mono vs Dabra+Tram: Pyrexia", TEAL),
         ("h2h", "enco_bini_vs_dabra_tram", "Ocular_RPED_RVO_Strict", "Enco+Bini vs Dabra+Tram: Ocular", NAVY),
         ("h2h", "enco_bini_vs_dabra_tram", "Pyrexia_StrictPT", "Enco+Bini vs Dabra+Tram: Pyrexia", NAVY),
-        ("disp", ("Global_FAERS", "tovorafenib_global"), "CPK_Lab_Increased_PT", "Tovorafenib (LGG): CPK Lab PT", PURPLE),
-        ("disp", ("Global_FAERS", "tovorafenib_global"), "Rhabdomyolysis_StrictPT", "Tovorafenib (LGG): Rhabdomyolysis", PURPLE),
-        ("disp", ("Global_FAERS", "avutometinib_global"), "Ocular_RPED_RVO_Strict", "Avutometinib (LGSOC): Ocular RPED", BLUE),
-        ("disp", ("Global_FAERS", "avutometinib_global"), "CPK_Rhabdo_Strict", "Avutometinib (LGSOC): CPK/Rhabdo", BLUE),
+        ("disp", ("Global_FAERS", "tovorafenib_global"), "CPK_Lab_Increased_PT", "Tovorafenib (Global): CPK Lab PT", PURPLE),
+        ("disp", ("Global_FAERS", "tovorafenib_global"), "Rhabdomyolysis_StrictPT", "Tovorafenib (Global): Rhabdomyolysis", PURPLE),
+        ("disp", ("Global_FAERS", "avutometinib_global"), "Ocular_RPED_RVO_Strict", "Avutometinib (Global): Ocular RPED", BLUE),
+        ("disp", ("Global_FAERS", "avutometinib_global"), "CPK_Rhabdo_Strict", "Avutometinib (Global): CPK/Rhabdo", BLUE),
     ]
 
     yf = np.arange(len(forest_items))
@@ -388,8 +388,8 @@ def make_fig3() -> None:
         ("Melanoma_PS_SS", "encorafenib_binimetinib_mel", "Enco+Bini"),
         ("Melanoma_PS_SS", "dabrafenib_trametinib_mel", "Dabra+Tram"),
         ("Melanoma_PS_SS", "vemurafenib_cobimetinib_mel", "Vemu+Cobi"),
-        ("Global_FAERS", "tovorafenib_global", "Tovoraf. (LGG)"),
-        ("Global_FAERS", "avutometinib_global", "Avutomet. (LGSOC)"),
+        ("Global_FAERS", "tovorafenib_global", "Tovoraf. (Global)"),
+        ("Global_FAERS", "avutometinib_global", "Avutomet. (Global)"),
         ("Melanoma_PS_SS", "pembrolizumab_mel", "Pembrolizumab"),
     ]
     ae_cols = [
@@ -398,7 +398,7 @@ def make_fig3() -> None:
         ("CPK_Lab_Increased_PT", "CPK Lab"),
         ("Rhabdomyolysis_StrictPT", "Rhabdo"),
         ("Broad_Cutaneous_Rash_14PT", "Broad Rash"),
-        ("Dermatitis_Acneiform_StrictPT", "Acneif. PT"),
+        ("Dermatitis_Acneiform_StrictPT", "Acneif./Acne"),
         ("Photosensitivity_Strict", "Photosens."),
         ("Pyrexia_StrictPT", "Pyrexia"),
     ]
@@ -566,7 +566,7 @@ def draw_protac_single_pass_verified(
 ) -> Image.Image:
     """Single-pass MolDraw2DCairo with clean ACS font/bond ratio (~0.73-0.75),
     true rendered-frame scale calculation (accounting for imshow aspect clamping),
-    and strict QC gates (bond CV <= 2.0%, edge >= 20 px, printed subscript >= 5.60 pt)."""
+    and strict QC gates (conventional SD/mean bond CV <= 0.11%, edge >= 20 px, printed subscript >= 5.60 pt)."""
     mol = Chem.MolFromSmiles(smiles)
     rdCoordGen.AddCoords(mol)
     orient_mol_horizontal(mol)
@@ -588,12 +588,13 @@ def draw_protac_single_pass_verified(
     d2d.DrawMolecule(mol, highlightAtoms=ha, highlightAtomColors=hcols, highlightBonds=[])
     d2d.FinishDrawing()
 
-    # Post-draw GetDrawCoords() bond-length uniformity & edge clearance QC!
+    # Post-draw GetDrawCoords() bond-length uniformity & edge clearance QC (conventional SD/mean)!
     pts = np.array([[d2d.GetDrawCoords(i).x, d2d.GetDrawCoords(i).y] for i in range(mol.GetNumAtoms())])
     blens = [float(np.linalg.norm(pts[b.GetEndAtomIdx()] - pts[b.GetBeginAtomIdx()])) for b in mol.GetBonds()]
     bl_arr = np.asarray(blens, dtype=float)
     med_bl = float(np.median(bl_arr))
-    cv_pct = 100.0 * float(np.std(bl_arr) / med_bl)
+    mean_bl = float(np.mean(bl_arr))
+    cv_pct = 100.0 * float(np.std(bl_arr, ddof=1) / mean_bl)
 
     img = Image.open(io.BytesIO(d2d.GetDrawingText())).convert("RGB")
     arr = np.asarray(img)
@@ -616,12 +617,12 @@ def draw_protac_single_pass_verified(
     has_sub = any(a.GetSymbol() != "C" and a.GetTotalNumHs() >= 2 for a in mol.GetAtoms())
 
     print(
-        f"  RDKit QC [{cid}]: rendered={rendered_w_in:.3f}in, med_bond={med_bl:.2f}px, "
-        f"bond_CV={cv_pct:.2f}% (<=2.0%), f/b={(fixed_font * scale_ratio) / med_bl:.2f}, "
+        f"  RDKit QC [{cid}]: rendered={rendered_w_in:.3f}in, mean_bond={mean_bl:.2f}px, "
+        f"bond_CV={cv_pct:.4f}% (<=0.11%), f/b={(fixed_font * scale_ratio) / med_bl:.2f}, "
         f"edge={min_edge}px (>=20px), eff_main={eff_main_pt:.2f}pt, "
         f"eff_sub={eff_sub_pt:.2f}pt (has_sub={has_sub})"
     )
-    assert cv_pct <= 2.0, f"RDKit bond-length CV {cv_pct:.2f}% exceeds 2.0% for {cid}"
+    assert cv_pct <= 0.11, f"RDKit bond-length CV {cv_pct:.4f}% exceeds 0.11% for {cid}"
     assert min_edge >= 20, f"RDKit edge clearance {min_edge}px < 20px for {cid}"
     if has_sub:
         assert eff_sub_pt >= 5.60, f"RDKit effective subscript {eff_sub_pt:.2f}pt < 5.60pt for {cid}"

@@ -32,7 +32,7 @@ HTML_CACHE.parent.mkdir(parents=True, exist_ok=True)
 PRINT_CSS = """
 @page {
   size: letter;
-  margin: 0.44in 0.53in 0.48in 0.53in;
+  margin: 0.40in 0.53in 0.44in 0.53in;
   @bottom-center {
     content: counter(page);
     font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
@@ -43,8 +43,8 @@ PRINT_CSS = """
 * { box-sizing: border-box; }
 body {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 8.5pt;
-  line-height: 1.30;
+  font-size: 8.25pt;
+  line-height: 1.26;
   color: #111827;
   margin: 0;
   padding: 0;
@@ -76,7 +76,7 @@ h3 {
   page-break-after: avoid;
   break-after: avoid;
 }
-p { margin: 0 0 5.5px 0; text-align: justify; orphans: 3; widows: 3; }
+p { margin: 0 0 4.5px 0; text-align: justify; orphans: 3; widows: 3; }
 ul, ol { margin: 3.5px 0 6px 0; padding-left: 18px; }
 li { margin-bottom: 2.8px; text-align: left; }
 blockquote {
