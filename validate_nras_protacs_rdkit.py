@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Pillar 5: Offline RDKit Cheminformatics, Physicochemical Profiling,
 Direct NRAS & Orthogonal MAPK-Bypass Exit-Vector PROTAC Blueprints (NRAS-DEG-1..6),
-and 18-Test Automated RDKit + gemmi Verification Suite.
+and 19-Test Automated RDKit + gemmi Verification Suite.
 
 Benchmarks 12 RCSB CCD / clinical reference ligands (Daraxonrasib/RMC-6236, RMC-7977,
 IACS-56676, Compound 13 [9Y3W], Compound 18 [6ZIZ], KRAS-His95-selective BI-2865 [8AZV],
 Binimetinib, Trametinib, Cobimetinib, Naporafenib/LXH254, Belvarafenib, Tovorafenib)
 alongside 6 strictly untested, stereochemically explicit PROTAC hypotheses (NRAS-DEG-1..6):
-  - NRAS-DEG-1: IACS-56676 (9Y1X, NRAS Switch-II Leu95 binder) @ A1CRW:C10 -> C4-(S)-Lenalidomide (CRBN)
-  - NRAS-DEG-2: IACS-56676 (9Y1X, NRAS Switch-II Leu95 binder) @ A1CRW:C10 -> Unmethylated (S,2S,4R)-VH032 (VHL)
-  - NRAS-DEG-3: Binimetinib (7M0U, MEK1 allosteric bypass)     @ QO7:C01   -> C4-(S)-Lenalidomide (CRBN)
-  - NRAS-DEG-4: Binimetinib (7M0U, MEK1 allosteric bypass)     @ QO7:C01   -> Unmethylated (S,2S,4R)-VH032 (VHL)
-  - NRAS-DEG-5: Naporafenib (6N0P, Pan-RAF dimer bypass)       @ K81:O35   -> C4-(S)-Lenalidomide (CRBN)
-  - NRAS-DEG-6: Naporafenib (6N0P, Pan-RAF dimer bypass)       @ K81:O35   -> Unmethylated (S,2S,4R)-VH032 (VHL)
+  - NRAS-DEG-1: IACS-56676 (9Y1X, GDP-state NRAS G12D Asp12/Leu95) @ A1CRW:C10 -> C4-(S)-Lenalidomide (CRBN)
+  - NRAS-DEG-2: IACS-56676 (9Y1X, GDP-state NRAS G12D Asp12/Leu95) @ A1CRW:C10 -> Unmethylated (S,2S,4R)-VH032 (VHL)
+  - NRAS-DEG-3: Binimetinib (7M0U, MEK1 allosteric bypass)         @ QO7:C01   -> C4-(S)-Lenalidomide (CRBN)
+  - NRAS-DEG-4: Binimetinib (7M0U, MEK1 allosteric bypass)         @ QO7:C01   -> Unmethylated (S,2S,4R)-VH032 (VHL)
+  - NRAS-DEG-5: Naporafenib (6N0P, Pan-RAF WT BRAF monomer bypass) @ K81:O35   -> C4-(S)-Lenalidomide (CRBN)
+  - NRAS-DEG-6: Naporafenib (6N0P, Pan-RAF WT BRAF monomer bypass) @ K81:O35   -> Unmethylated (S,2S,4R)-VH032 (VHL)
 
 Strict Chemical & Structural Verification:
   - Authentic C4-(S)-lenalidomide (glutarimide C3 = S) and authentic unmethylated N-benzyl CH2
@@ -22,7 +22,7 @@ Strict Chemical & Structural Verification:
     with verified +6.0 A steric exit-cone clearance in nras_pdb_exit_vectors.csv and .cache/pdb/*.cif.
   - Reports unshifted DeGoey 2018 AB-MPS* cLogP proxy = |cLogP - 3| + NAR + NRotB (explicitly labeled
     as a Crippen cLogP proxy rather than experimental eLogD7.4), PAINS/Brenk counts, 0 unassigned
-    stereocenters, 2D self-intersection check, and 18 automated unit & negative-control assertions.
+    stereocenters, 2D self-intersection check, and 19 automated unit & negative-control assertions.
 
 100% offline, deterministic, zero hardcoded local paths.
 """
@@ -94,7 +94,7 @@ MOLECULES: list[dict[str, Any]] = [
         "anchor_pdb": "9BG8",
         "anchor_ligand_ccd": "A1AHB",
         "attachment_crystal_atom": "",
-        "exit_vector": "A1AHB:C39 piperazine N-Me (43.78 A2; parent MW 833 Da)",
+        "exit_vector": "A1AHB:C39 piperazine N-Me (43.78 A2; parent MW 811.07 Da / CCD 811.05 Da)",
         "smiles": "CCn1c(-c2cc(N3CCN(C)CC3)cnc2[C@H](C)OC)c2c3cc(ccc31)-c1csc(n1)C[C@H](NC(=O)[C@H]1C[C@@H]1C)C(=O)N1CCC[C@H](N1)C(=O)OCC(C)(C)C2",
         "warhead_smiles": None, "e3_anchor_smarts": None, "expected_linker_atoms": None,
     },
@@ -107,15 +107,15 @@ MOLECULES: list[dict[str, Any]] = [
         "anchor_pdb": "8TBI",
         "anchor_ligand_ccd": "ZNI",
         "attachment_crystal_atom": "",
-        "exit_vector": "ZNI:C37 piperazine cyclopropyl (48.31 A2; parent MW 901 Da)",
+        "exit_vector": "ZNI:C37 piperazine cyclopropyl (48.31 A2; parent MW 865.11 Da / CCD 865.09 Da)",
         "smiles": "CCn1c2ccc-3cc2c(c1c4cc(cnc4[C@H](C)OC)N5CCN(CC5)C6CC6)CC(COC(=O)[C@@H]7CCCN(N7)C(=O)[C@H](Cc8nc3cs8)NC(=O)[C@H]9[C@H]%10[C@@H]9COC%10)(C)C",
         "warhead_smiles": None, "e3_anchor_smarts": None, "expected_linker_atoms": None,
     },
     {
         "id": "IACS-56676",
-        "name": "IACS-56676 (Direct NRAS Switch-II Leu95 binder)",
+        "name": "IACS-56676 (GDP-state NRAS G12D Asp12/Leu95 Switch-II binder)",
         "category": "Preclinical_Direct_NRAS_SwitchII",
-        "target_node": "NRAS Switch-II (Leu95-compatible)",
+        "target_node": "NRAS G12D GDP-State Switch-II (Asp12/Leu95)",
         "e3_ligase": "None",
         "anchor_pdb": "9Y1X",
         "anchor_ligand_ccd": "A1CRW",
@@ -126,9 +126,9 @@ MOLECULES: list[dict[str, Any]] = [
     },
     {
         "id": "CMPD13_9Y3W",
-        "name": "Compound 13 (9Y3W Direct NRAS Switch-II binder)",
+        "name": "Compound 13 (9Y3W GDP-state NRAS G12D Switch-II binder)",
         "category": "Preclinical_Direct_NRAS_SwitchII",
-        "target_node": "NRAS Switch-II (Leu95-compatible)",
+        "target_node": "NRAS G12D GDP-State Switch-II (Asp12/Leu95)",
         "e3_ligase": "None",
         "anchor_pdb": "9Y3W",
         "anchor_ligand_ccd": "A1CSD",
@@ -159,7 +159,7 @@ MOLECULES: list[dict[str, Any]] = [
         "anchor_pdb": "8AZV",
         "anchor_ligand_ccd": "OFU",
         "attachment_crystal_atom": "",
-        "exit_vector": "N/A (H-bonds KRAS His95 at 3.17 A; lost at NRAS Leu95)",
+        "exit_vector": "N/A (polar OFU:N27-His95:NE2 at 3.22 A; heavy-atom N27-CD2 at 3.17 A; lost at NRAS Leu95)",
         "smiles": "C[C@@H]([C@@H]1CCCN1C)Oc2ccnc(n2)c3nc(on3)[C@]4(CCCc5c4c(c(s5)N)C#N)C",
         "warhead_smiles": None, "e3_anchor_smarts": None, "expected_linker_atoms": None,
     },
@@ -244,9 +244,9 @@ MOLECULES: list[dict[str, Any]] = [
     # --- 6 Strictly Untested Stereochemically Explicit PROTAC Blueprints ---
     {
         "id": "NRAS-DEG-1",
-        "name": "NRAS-DEG-1 (IACS-56676-CRBN Direct NRAS Switch-II PROTAC)",
+        "name": "NRAS-DEG-1 (IACS-56676-CRBN GDP-State NRAS G12D PROTAC)",
         "category": "Novel_Untested_PROTAC",
-        "target_node": "NRAS Switch-II (Leu95)",
+        "target_node": "NRAS G12D GDP-State Switch-II (Asp12/Leu95)",
         "e3_ligase": "CRBN (C4-(S)-Lenalidomide)",
         "anchor_pdb": "9Y1X",
         "anchor_ligand_ccd": "A1CRW",
@@ -260,9 +260,9 @@ MOLECULES: list[dict[str, Any]] = [
     },
     {
         "id": "NRAS-DEG-2",
-        "name": "NRAS-DEG-2 (IACS-56676-VH032 Direct NRAS Switch-II PROTAC)",
+        "name": "NRAS-DEG-2 (IACS-56676-VH032 GDP-State NRAS G12D PROTAC)",
         "category": "Novel_Untested_PROTAC",
-        "target_node": "NRAS Switch-II (Leu95)",
+        "target_node": "NRAS G12D GDP-State Switch-II (Asp12/Leu95)",
         "e3_ligase": "VHL (Authentic (S,2S,4R)-VH032)",
         "anchor_pdb": "9Y1X",
         "anchor_ligand_ccd": "A1CRW",
@@ -310,7 +310,7 @@ MOLECULES: list[dict[str, Any]] = [
         "id": "NRAS-DEG-5",
         "name": "NRAS-DEG-5 (Naporafenib-CRBN Pan-RAF Bypass PROTAC)",
         "category": "Novel_Untested_PROTAC",
-        "target_node": "RAF1/BRAF Dimer (Downstream Bypass)",
+        "target_node": "Pan-RAF Bypass (6N0P BRAF WT monomer; K473/RAF1-K365)",
         "e3_ligase": "CRBN (C4-(S)-Lenalidomide)",
         "anchor_pdb": "6N0P",
         "anchor_ligand_ccd": "K81",
@@ -326,7 +326,7 @@ MOLECULES: list[dict[str, Any]] = [
         "id": "NRAS-DEG-6",
         "name": "NRAS-DEG-6 (Naporafenib-VH032 Pan-RAF Bypass PROTAC)",
         "category": "Novel_Untested_PROTAC",
-        "target_node": "RAF1/BRAF Dimer (Downstream Bypass)",
+        "target_node": "Pan-RAF Bypass (6N0P BRAF WT monomer; K473/RAF1-K365)",
         "e3_ligase": "VHL (Authentic (S,2S,4R)-VH032)",
         "anchor_pdb": "6N0P",
         "anchor_ligand_ccd": "K81",
@@ -496,7 +496,7 @@ def main() -> None:
     print(f"Wrote nras_protac_candidates.csv ({len(cand_df)} validated molecules)")
 
     # ------------------------------------------------------------------
-    # 18 Automated RDKit + gemmi Unit & Negative-Control Assertions
+    # 19 Automated RDKit + gemmi Unit & Negative-Control Assertions
     # ------------------------------------------------------------------
     tests: list[dict[str, Any]] = []
 
@@ -606,12 +606,13 @@ def main() -> None:
 
     # T13: KRAS His95 vs NRAS Leu95 structural selectivity check from Pillar 4 CSV
     p4_sum = pd.read_csv(BASE_DIR / "nras_pdb_sasa_summary.csv").set_index("pdb")
-    d_his95 = float(p4_sum.loc["8AZV", "min_dist_lig_to_r95_A"])
+    d_his95_polar = float(p4_sum.loc["8AZV", "min_dist_lig_to_r95_polar_A"])
+    d_his95_all = float(p4_sum.loc["8AZV", "min_dist_lig_to_r95_A"])
     d_leu95 = float(p4_sum.loc["9Y1X", "min_dist_lig_to_r95_A"])
     d_dara95 = float(p4_sum.loc["9BG8", "min_dist_lig_to_r95_A"])
-    run_test("T13", "Pillar 4 confirms BI-2865 H-bonds KRAS His95 (<3.3A) while Daraxonrasib bypasses residue 95 (>14A)",
-             d_his95 < 3.3 and d_leu95 < 4.0 and d_dara95 > 14.0,
-             f"8AZV_His95={d_his95}A, 9Y1X_Leu95={d_leu95}A, 9BG8_Leu95={d_dara95}A")
+    run_test("T13", "Pillar 4 confirms BI-2865 polar contact to KRAS His95:NE2 (<3.3A) while Daraxonrasib bypasses residue 95 (>14A)",
+             d_his95_polar < 3.3 and d_his95_all < 3.3 and d_leu95 < 4.0 and d_dara95 > 14.0,
+             f"8AZV_His95_NE2={d_his95_polar}A (all={d_his95_all}A), 9Y1X_Leu95={d_leu95}A, 9BG8_Leu95={d_dara95}A")
 
     # T14: Zero 2D bond self-crossings across all 6 PROTACs
     max_cross = int(pro_df["crossings_2d"].max())
@@ -629,7 +630,7 @@ def main() -> None:
 
     # T16: Basic amine neutrality for all 4 downstream bypass PROTACs (Binimetinib & Naporafenib CRBN/VHL pairs)
     bn36 = [int(cand_df.loc[cand_df["id"] == pid, "basic_aliphatic_amines"].iloc[0]) for pid in ("NRAS-DEG-3", "NRAS-DEG-4", "NRAS-DEG-5", "NRAS-DEG-6")]
-    run_test("T16", "All 4 downstream bypass PROTACs (NRAS-DEG-3..6) have 0 basic aliphatic amines (low 2D hERG tier)",
+    run_test("T16", "All 4 downstream bypass PROTACs (NRAS-DEG-3..6) have 0 basic aliphatic amines (Low or Low-Mod lipophilic 2D hERG tier)",
              all(b == 0 for b in bn36), f"DEG-3..6 basic_N={bn36}")
 
     # T17: Exact RCSB CCD InChIKey verification for IACS-56676, Cmpd13, Cmpd18, Binimetinib, Trametinib, Naporafenib, Belvarafenib

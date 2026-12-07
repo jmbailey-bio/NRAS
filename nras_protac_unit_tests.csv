@@ -12,9 +12,9 @@ T09,Shortest-path linker length strictly outside full parent warhead matches des
 T10,All 6 PROTAC crystal attachment atoms have BioAsm1 SASA >= 18 A2 and +6 A clearance > 0%,PASS,"min_SASA=18.87 A2, min_cone6A=8.8%"
 T11,gemmi mmCIF direct check confirms occ > 0.0 for all 3 PROTAC exit atoms,PASS,9Y1X:A1CRW:C10=True; 7M0U:QO7:C01=True; 6N0P:K81:O35=True
 T12,7M0U Binimetinib top BioAsm1 exit atom is benzimidazole N1-Me C01 (not buried hydroxamate),PASS,top_7M0U_atom=C01 (SASA=18.87 A2)
-T13,Pillar 4 confirms BI-2865 H-bonds KRAS His95 (<3.3A) while Daraxonrasib bypasses residue 95 (>14A),PASS,"8AZV_His95=3.17A, 9Y1X_Leu95=3.59A, 9BG8_Leu95=14.92A"
+T13,Pillar 4 confirms BI-2865 polar contact to KRAS His95:NE2 (<3.3A) while Daraxonrasib bypasses residue 95 (>14A),PASS,"8AZV_His95_NE2=3.22A (all=3.17A), 9Y1X_Leu95=3.59A, 9BG8_Leu95=14.92A"
 T14,Zero 2D bond self-crossings in RDKit CoordGen layouts for all 6 PROTACs,PASS,max_crossings=0
 T15,Unshifted DeGoey 2018 AB-MPS* cLogP proxy = |cLogP-3| + NAR + NRotB verified (6/6),PASS,exact formula match across all 6 PROTACs
-T16,All 4 downstream bypass PROTACs (NRAS-DEG-3..6) have 0 basic aliphatic amines (low 2D hERG tier),PASS,"DEG-3..6 basic_N=[0, 0, 0, 0]"
+T16,All 4 downstream bypass PROTACs (NRAS-DEG-3..6) have 0 basic aliphatic amines (Low or Low-Mod lipophilic 2D hERG tier),PASS,"DEG-3..6 basic_N=[0, 0, 0, 0]"
 T17,7 crystal/clinical reference ligands match official RCSB CCD InChIKeys verbatim,PASS,7/7 exact CCD InChIKey matches (incl. 3D SDF-verified A1CRW & A1CSD)
 T18,All 18 benchmarked molecules have distinct canonical InChIKeys,PASS,18/18 unique

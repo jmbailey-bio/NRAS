@@ -76,7 +76,7 @@ h3 {
   page-break-after: avoid;
   break-after: avoid;
 }
-p { margin: 0 0 5.5px 0; text-align: justify; }
+p { margin: 0 0 5.5px 0; text-align: justify; orphans: 3; widows: 3; }
 ul, ol { margin: 3.5px 0 6px 0; padding-left: 18px; }
 li { margin-bottom: 2.8px; text-align: left; }
 blockquote {
@@ -103,15 +103,16 @@ table {
   border-collapse: collapse;
   font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   font-size: 7.3pt;
-  line-height: 1.25;
-  margin: 5px 0 8px 0;
-  page-break-inside: auto;
+  line-height: 1.22;
+  margin: 4px 0 5px 0;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 thead { display: table-header-group; }
 tr { page-break-inside: avoid; break-inside: avoid; }
 th, td {
   border: 1px solid #CBD5E1;
-  padding: 2.8px 3.8px;
+  padding: 1.75px 3.4px;
   vertical-align: top;
 }
 th {
@@ -132,7 +133,15 @@ td em {
 .table-title {
   page-break-after: avoid;
   break-after: avoid;
-  margin: 8.5px 0 3px 0;
+  margin: 6.5px 0 2.5px 0;
+}
+.table-note {
+  font-size: 7.5pt;
+  line-height: 1.24;
+  color: #334155;
+  margin: 2px 0 5px 0;
+  page-break-before: avoid;
+  break-before: avoid;
 }
 .fig-block {
   page-break-inside: avoid;
@@ -228,24 +237,53 @@ def main() -> int:
         html_body,
         flags=re.S,
     )
+    html_body = re.sub(
+        r'<p>(<em>(?:\*|†|Note:).*?</em>)</p>',
+        r'<p class="table-note">\1</p>',
+        html_body,
+        flags=re.S,
+    )
 
-    def nowrap_table_cis(m: re.Match[str]) -> str:
-        td_attrs, td_inner = m.group(1), m.group(2)
-        td_inner = re.sub(r'(\(\d+(?:\.\d+)?[–-]\d+(?:\.\d+)?\))', r'<span class="nowrap">\1</span>', td_inner)
-        td_inner = re.sub(r'(\(?(?:<em>[pq]</em>\s*=\s*)?\d+(?:\.\d+)?e[+-]?\d+\)?)', r'<span class="nowrap">\1</span>', td_inner)
-        td_inner = re.sub(r'(<em>L</em>\s*=\s*\d+\)?)', r'<span class="nowrap">\1</span>', td_inner)
-        td_inner = re.sub(r'(-?\d+(?:\.\d+)?\s*Å²?)', r'<span class="nowrap">\1</span>', td_inner)
-        td_inner = re.sub(r'(NRAS-DEG-\d+)', r'<span class="nowrap">\1</span>', td_inner)
-        return f"<td{td_attrs}>{td_inner}</td>"
+    def apply_nowrap_tokens(text: str) -> str:
+        # Compound IDs, drug/cluster shorthand, and clinical trial / code identifiers
+        text = re.sub(
+            r'\b(NRAS-DEG-\d+|RMC-\d+|IACS-\d+|BI-\d+|RLY-\d+|HL-\d+|RO-\d+|BVD-\d+|SHP\d+|PLX\d+|LXH\d+|ERAS-\d+|LY\d+|AB-MPS\*|2020Q1[–-]2026Q3|14-PT|Type\s+II|Class\s+I)\b',
+            r'<span class="nowrap">\1</span>',
+            text,
+        )
+        # Stereochemical E3 labels and residue-95 sub-distances
+        text = re.sub(r'(C4-\(<em>S</em>\)-Len)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(\(\(<em>S</em>,2<em>S</em>,4<em>R</em>\)-VH032\))', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(\((?:SC|NE2)\s+\d+\.\d+\))', r'<span class="nowrap">\1</span>', text)
+        # Numeric ranges, CIs, ratios, and (3 vs 3) sample counts
+        text = re.sub(r'(\(\d+(?:\.\d+)?[–-]\d+(?:\.\d+)?%?\))', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(<em>n</em>\s*=\s*\d+[–-]\d+)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(\(\d+\s+vs\s+\d+[^)]*\))', r'<span class="nowrap">\1</span>', text)
+        # Operators, inequalities (incl. HTML &lt;/&gt;), scientific p/q values, sample n, Delta, and Angstrom units
+        op = r'(?:&lt;|&gt;|[=≤≥])'
+        text = re.sub(rf'(\(?(?:<em>[pq]</em>\s*{op}\s*)?\d+(?:\.\d+)?e[+-]?\d+\)?)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(rf'(\(?<em>[pq]</em>\s*{op}\s*0?\.\d+\)?)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(\(?<em>n</em>\s*=\s*[\d,]+(?:/arm)?\)?)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(rf'(\({op}\s*[+-]?\d+(?:\.\d+)?\))', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(<em>L</em>\s*=\s*\d+\)?)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(r'(Δ\s*=\s*[+-]?\d+(?:\.\d+)?)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(rf'(\|log2FC\|\s*{op}\s*\d+(?:\.\d+)?)', r'<span class="nowrap">\1</span>', text)
+        text = re.sub(rf'((?:&lt;|&gt;|[≤≥])?\s*[+-]?\d+(?:\.\d+)?\s*Å²?)', r'<span class="nowrap">\1</span>', text)
+        return text
 
-    html_body = re.sub(r'<td([^>]*)>(.*?)</td>', nowrap_table_cis, html_body, flags=re.S)
-
-    def nowrap_inline_sci(m: re.Match[str]) -> str:
+    def nowrap_cell(m: re.Match[str]) -> str:
         tag, attrs, inner = m.group(1), m.group(2), m.group(3)
-        inner = re.sub(r'(<em>[pq]</em>\s*=\s*\d+(?:\.\d+)?e[+-]?\d+)', r'<span class="nowrap">\1</span>', inner)
-        return f"<{tag}{attrs}>{inner}</{tag}>"
+        return f"<{tag}{attrs}>{apply_nowrap_tokens(inner)}</{tag}>"
 
-    html_body = re.sub(r'<(p|li)([^>]*)>(.*?)</\1>', nowrap_inline_sci, html_body, flags=re.S)
+    html_body = re.sub(r'<(td|th)([^>]*)>(.*?)</\1>', nowrap_cell, html_body, flags=re.S)
+
+    def nowrap_inline(m: re.Match[str]) -> str:
+        tag, attrs, inner = m.group(1), m.group(2), m.group(3)
+        if 'class="refs"' in attrs:
+            return m.group(0)
+        return f"<{tag}{attrs}>{apply_nowrap_tokens(inner)}</{tag}>"
+
+    html_body = re.sub(r'<(p|li)([^>]*)>(.*?)</\1>', nowrap_inline, html_body, flags=re.S)
     html_body = re.sub(
         r'(<h2[^>]*>(?:\d+\.\s*)?References</h2>\s*<ol>.*</ol>)',
         r'<div class="refs">\1</div>',

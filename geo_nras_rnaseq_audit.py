@@ -192,8 +192,10 @@ def run_contrast(
     if model_weighted:
         t_mat = np.column_stack([l2[grp].mean(axis=1).to_numpy(dtype=float) for grp in treat_cols])  # type: ignore[index]
         c_mat = np.column_stack([l2[grp].mean(axis=1).to_numpy(dtype=float) for grp in ctrl_cols])   # type: ignore[index]
-        flat_cols = [col for grp in (list(treat_cols) + list(ctrl_cols)) for col in grp]  # type: ignore[union-attr]
-        mean_cpm = cpm_df[flat_cols].mean(axis=1).to_numpy(dtype=float)
+        # Equally weight biological models in the expression filter (mean CPM >= 1.0) as well as DE testing
+        t_cpm_m = np.column_stack([cpm_df[grp].mean(axis=1).to_numpy(dtype=float) for grp in treat_cols])  # type: ignore[index]
+        c_cpm_m = np.column_stack([cpm_df[grp].mean(axis=1).to_numpy(dtype=float) for grp in ctrl_cols])   # type: ignore[index]
+        mean_cpm = 0.5 * (t_cpm_m.mean(axis=1) + c_cpm_m.mean(axis=1))
     else:
         t_mat = l2[treat_cols].to_numpy(dtype=float)  # type: ignore[index]
         c_mat = l2[ctrl_cols].to_numpy(dtype=float)   # type: ignore[index]
@@ -332,7 +334,7 @@ def main() -> None:
             "treat": ["BelvaCobi_1", "BelvaCobi_2", "BelvaCobi_3"],
             "ctrl": ["DMSO_1", "DMSO_2", "DMSO_3"],
             "paired": False, "model_weighted": False, "n_treat": 3, "n_ctrl": 3,
-            "power_note": "n=3 vs n=3 time-matched 24h biological replicates (RSEM full-library CPM)",
+            "power_note": "n=3 vs n=3 time-matched 24h biological replicates (deposited RSEM table; omits JUN/ENSG00000177606 and has low RAF1/SHOC2 raw counts)",
         },
         {
             "contrast_id": "GSE301844_WM3406_BelvaCobi_INK128_24h",
@@ -343,7 +345,7 @@ def main() -> None:
             "treat": ["BelvaCobiINK_1", "BelvaCobiINK_2", "BelvaCobiINK_3"],
             "ctrl": ["DMSO_1", "DMSO_2", "DMSO_3"],
             "paired": False, "model_weighted": False, "n_treat": 3, "n_ctrl": 3,
-            "power_note": "n=3 vs n=3 time-matched 24h biological replicates (RSEM full-library CPM)",
+            "power_note": "n=3 vs n=3 time-matched 24h biological replicates (deposited RSEM table; omits JUN/ENSG00000177606 and has low RAF1/SHOC2 raw counts)",
         },
         {
             "contrast_id": "GSE301844_WM3406_INK128_Mono_24h",

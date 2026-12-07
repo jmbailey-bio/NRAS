@@ -195,30 +195,46 @@ def main() -> None:
             for lib_label, lib_fam, seq, aln in entries:
                 chrom, pos, g_strand = parse_alignment_pos(aln)
                 ex_num, ex_id, cds_bp, cut_aa = map_pos(pos)
-                # Compute approximate spacer genomic span for direct hotspot overlap check:
+                # Dynamically compute exact genomic spacer footprint from DepMap cut coordinate & strand:
                 # SpCas9 (Avana/KY): cut site is 3 bp upstream of PAM (17 bp 5' and 3 bp 3' of cut).
-                # enAsCas12a (Humagne, 23-nt spacer): DepMap alignment position sits near 3' cut end
-                # (for GACATACTGGATACAGCTGGACA on minus strand, 5'->3' sense RNA spans codons D57-T58-A59-G60-Q61,
-                # specifically ending with CA = first 2 bases of Q61 codon CAA!).
+                # enAsCas12a (Humagne, 23-nt spacer): cut site sits 4 bp upstream of 3' spacer end
+                # (19 bp 5' and 4 bp 3' of cut: on '-' strand [pos-4, pos+18]; on '+' strand [pos-18, pos+4]).
                 overlaps_g12_g13 = False
                 overlaps_q61 = False
+                spacer_gen_lo = None
+                spacer_gen_hi = None
                 hotspot_note = "No direct G12/G13/Q61 codon overlap"
                 if pos is not None:
-                    # Check 20 bp window around cut position
-                    if lib_fam == "Humagne" and "GACATACTGGATACAGCTGGACA" in seq:
-                        overlaps_q61 = True
-                        hotspot_note = "23-nt spacer spans D57-Q61 (3'-end CA directly overlaps Q61 codon CAA)"
-                    elif (g12_g13_gen[0] - 18) <= pos <= (g12_g13_gen[1] + 18):
-                        # Verify exact sequence overlap with G12/G13 (GGAGCTGGTGGCGTAG -> codons 10-15)
-                        if "GCTGGT" in seq or "ACCAGC" in seq:
-                            overlaps_g12_g13 = True
-                            hotspot_note = "Spacer overlaps G12/G13 P-loop codon"
+                    L = len(seq)
+                    if lib_fam == "Humagne":
+                        if g_strand == "-":
+                            spacer_gen_lo, spacer_gen_hi = pos - 4, pos + (L - 5)
                         else:
-                            hotspot_note = "Adjacent to P-loop (upstream N-term codons 4-10; spares G12/G13)"
-                    elif (q61_gen[0] - 18) <= pos <= (q61_gen[1] + 18):
-                        if "GCTGGACAA" in seq or "TTGTCCAGC" in seq or "GCTGGACA" in seq:
-                            overlaps_q61 = True
-                            hotspot_note = "Spacer directly overlaps Q61 codon CAA"
+                            spacer_gen_lo, spacer_gen_hi = pos - (L - 5), pos + 4
+                    else:
+                        if g_strand == "-":
+                            spacer_gen_lo, spacer_gen_hi = pos - 3, pos + (L - 4)
+                        else:
+                            spacer_gen_lo, spacer_gen_hi = pos - (L - 4), pos + 3
+                    g12_ov_lo = max(spacer_gen_lo, g12_g13_gen[0])
+                    g12_ov_hi = min(spacer_gen_hi, g12_g13_gen[1])
+                    q61_ov_lo = max(spacer_gen_lo, q61_gen[0])
+                    q61_ov_hi = min(spacer_gen_hi, q61_gen[1])
+                    if g12_ov_lo <= g12_ov_hi:
+                        overlaps_g12_g13 = True
+                        hotspot_note = f"Spacer ({spacer_gen_lo}-{spacer_gen_hi}) overlaps G12/G13 codon ({g12_ov_lo}-{g12_ov_hi})"
+                    elif q61_ov_lo <= q61_ov_hi:
+                        overlaps_q61 = True
+                        n_q61_bp = q61_ov_hi - q61_ov_lo + 1
+                        if q61_ov_lo == 114713908 and q61_ov_hi == 114713909:
+                            hotspot_note = (
+                                f"23-nt spacer ({spacer_gen_lo}-{spacer_gen_hi}) overlaps {n_q61_bp}/3 Q61 bases "
+                                f"(chr1:114713908-114713909, pos 1-2 CA of CAA; mismatches Q61K/R/L/P, spares Q61H 3rd base chr1:114713907)"
+                            )
+                        else:
+                            hotspot_note = f"Spacer ({spacer_gen_lo}-{spacer_gen_hi}) overlaps {n_q61_bp}/3 Q61 bases ({q61_ov_lo}-{q61_ov_hi})"
+                    elif (g12_g13_gen[0] - 18) <= pos <= (g12_g13_gen[1] + 18):
+                        hotspot_note = "Adjacent to P-loop (upstream N-term codons 4-10; spares G12/G13)"
                 sgrna_rows.append(
                     {
                         "library": lib_label,
@@ -602,9 +618,14 @@ def main() -> None:
         "CRBN", "VHL", "DCAF16", "KEAP1", "PPP1CB", "MRAS", "RCE1", "ICMT", "ZDHHC9", "GOLGA7", "FNTA", "FNTB",
     ]
 
+    melanoma_mask = (
+        donor_meta["OncotreePrimaryDisease"].astype(str).str.contains("Melanoma", case=False, na=False)
+        | donor_meta["OncotreeSubtype"].astype(str).str.contains("Melanoma", case=False, na=False)
+    )
     cohorts = {
         "PanCancer_DonorDedup": donor_meta.index,
-        "Skin_Melanoma_DonorDedup": donor_meta[donor_meta["OncotreeLineage"] == "Skin"].index,
+        "Skin_Lineage_DonorDedup": donor_meta[donor_meta["OncotreeLineage"] == "Skin"].index,
+        "Melanoma_PrimaryDisease_DonorDedup": donor_meta[melanoma_mask].index,
         "Hematologic_Myeloid_Lymphoid": donor_meta[donor_meta["OncotreeLineage"].isin(["Myeloid", "Lymphoid"])].index,
     }
     codep_rows: list[dict[str, Any]] = []
@@ -616,6 +637,8 @@ def main() -> None:
         y = sub_ge[nras_col].to_numpy(dtype=float)
         valid_y = np.isfinite(y)
         Y_mat = sub_ge.to_numpy(dtype=float)
+        # Require >=50% valid donor coverage (min 10 donors) to prevent low-n sub-cohort ranking artifacts
+        min_nj = max(10, int(math.ceil(0.50 * len(idx))))
         # Vectorized Pearson correlation against NRAS
         genes = [c.split(" ")[0] for c in sub_ge.columns]
         r_arr = np.full(len(genes), np.nan)
@@ -626,12 +649,12 @@ def main() -> None:
             m = valid_y & np.isfinite(x)
             nj = int(m.sum())
             n_arr[j] = nj
-            if nj >= 6 and np.std(x[m]) > 1e-12 and np.std(y[m]) > 1e-12:
+            if nj >= min_nj and np.std(x[m]) > 1e-12 and np.std(y[m]) > 1e-12:
                 rj, pj = stats.pearsonr(x[m], y[m])
                 r_arr[j] = rj
                 p_arr[j] = pj
         q_arr = bh_fdr(p_arr)
-        # Rank top 15 positive, top 5 negative, plus all curated nodes
+        # Rank top 20 positive, top 8 negative, plus all curated nodes
         order_pos = np.argsort(-np.where(np.isfinite(r_arr), r_arr, -999.0))
         order_neg = np.argsort(np.where(np.isfinite(r_arr), r_arr, 999.0))
         keep_idx = set(order_pos[:20].tolist()) | set(order_neg[:8].tolist())
@@ -640,13 +663,14 @@ def main() -> None:
             if cg in sym_to_j:
                 keep_idx.add(sym_to_j[cg])
 
-        # Compute rank among all non-NRAS genes
+        # Compute rank among all valid non-NRAS genes meeting coverage floor
+        n_tested_non_nras = int(((np.arange(len(genes)) != sym_to_j["NRAS"]) & np.isfinite(r_arr)).sum())
         valid_r = np.where((np.arange(len(genes)) != sym_to_j["NRAS"]) & np.isfinite(r_arr), r_arr, -999.0)
         ranks = stats.rankdata(-valid_r, method="min")
 
         for j in sorted(keep_idx):
             g = genes[j]
-            if g == "NRAS":
+            if g == "NRAS" or not np.isfinite(r_arr[j]):
                 continue
             col_c = sub_ge.columns[j]
             # Also compute NRAS-Mut vs RAS/RAF-WT differential essentiality (only meaningful at pan-cancer or lineage)
@@ -663,6 +687,7 @@ def main() -> None:
                     "cohort": coh_name,
                     "gene": g,
                     "genome_wide_rank_pos": int(ranks[j]),
+                    "n_tested_genes": n_tested_non_nras,
                     "n_donors": int(n_arr[j]),
                     "pearson_r": round(float(r_arr[j]), 4) if np.isfinite(r_arr[j]) else np.nan,
                     "ci95_lo": round(ci_lo, 4) if np.isfinite(ci_lo) else np.nan,
@@ -748,6 +773,8 @@ def main() -> None:
     p_donor_meta = p_info.reset_index().sort_values(["donor_key", "is_nras_can"], ascending=[True, False]).drop_duplicates("donor_key").set_index("donor_key")
 
     comp_map = p_comp.drop_duplicates("Drug.Name").set_index("Drug.Name")["IDs"].to_dict()
+    comp_screen_map = p_comp.drop_duplicates("IDs").set_index("IDs")["screen"].to_dict() if "screen" in p_comp.columns else {}
+    comp_dose_map = p_comp.drop_duplicates("IDs").set_index("IDs")["dose"].to_dict() if "dose" in p_comp.columns else {}
     prism_rows: list[dict[str, Any]] = []
     for raw_name, disp_name, drug_class in prism_targets:
         cid = comp_map.get(raw_name)
@@ -781,6 +808,8 @@ def main() -> None:
         prism_rows.append(
             {
                 "prism_id": cid,
+                "prism_screen": str(comp_screen_map.get(cid, "")),
+                "prism_dose_uM": float(comp_dose_map[cid]) if cid in comp_dose_map and pd.notna(comp_dose_map[cid]) else np.nan,
                 "prism_raw_name": raw_name,
                 "drug_name": disp_name,
                 "drug_class": drug_class,

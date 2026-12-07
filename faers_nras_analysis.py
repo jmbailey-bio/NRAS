@@ -17,14 +17,17 @@ Methodological Rigor:
   - Global case-level deduplication by latest (caseversion, fda_dt, primaryid).
   - Strict 27-quarter FDA DELET purge (60,429 deletions -> N = 9,779,939 surviving cases).
   - Excludes ROLE_COD == 'DN' (Drug Not Administered).
-  - Adjudicates ALL indication terms per surviving (PRIMARYID, DRUG_SEQ) to exclude
-    non-malignant/biomarker/procedural terms AND same-sequence competing primary malignancies.
+  - Adjudicates ALL indication terms per surviving (PRIMARYID, DRUG_SEQ) using a strict
+    all-term pure-melanoma allowlist excluding anti-MDA5 dermatomyositis, competing
+    primary malignancies, autoimmune/non-malignant terms, biomarkers, and procedures.
   - Computes 2x2 counts, ROR (95% CI), PRR, Noren IC/IC025, two-sided Fisher exact p,
-    and within-family BH-FDR q, plus PS+SS sensitivity analyses and head-to-head contrasts.
+    and within-family BH-FDR q, plus PS+SS sensitivity analyses and head-to-head contrasts,
+    including disaggregated CPK lab elevation vs rhabdomyolysis, pure dermatitis acneiform
+    vs 14-PT broad cutaneous rash, and May 2025-approved avutometinib (AVMAPKI).
   - Calendar-validated 4-state THER overlap DDI audit (strictly disclosing ther_start_avail_n,
     never claiming AE-onset timing) with Statin & Levothyroxine negative controls.
   - Downloads and parses verbatim 2025-2026 NIH DailyMed SPL XMLs for MEKTOVI, MEKINIST,
-    COTELLIC, OJEMDA, BRAFTOVI, and TAFINLAR.
+    COTELLIC, OJEMDA, AVMAPKI FAKZYNJA, BRAFTOVI, and TAFINLAR.
 
 Zero hardcoded local paths; uses BASE_DIR / '.cache' for offline-replayable caching.
 """
@@ -43,6 +46,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter, defaultdict
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +76,7 @@ DAILYMED_LABELS: dict[str, tuple[str, str, str]] = {
     "trametinib": ("MEKINIST", "0002ad27-779d-42ab-83b5-bc65453412a1", "mekinist_0002ad27.xml"),
     "cobimetinib": ("COTELLIC", "c387579e-cee0-4334-bd1e-73f93ac1bde6", "cotellic_c387579e.xml"),
     "tovorafenib": ("OJEMDA", "ea3a9631-3a66-6a7c-e053-2995a90ae2ad", "ojemda_ea3a9631.xml"),
+    "avutometinib": ("AVMAPKI FAKZYNJA", "65889527-1406-45df-8a85-e2690dcf427d", "avmapki_65889527.xml"),
     "encorafenib": ("BRAFTOVI", "235dfc38-0f0b-4037-b501-7a9f4294740c", "braftovi_235dfc38.xml"),
     "dabrafenib": ("TAFINLAR", "fee1e6b1-e1a5-4254-9f2e-a70e0f8dbdea", "tafinlar_fee1e6b1.xml"),
 }
@@ -87,7 +92,7 @@ TARGET_DRUG_PATTERNS: dict[str, re.Pattern[str]] = {
     "tovorafenib": re.compile(r"\b(TOVORAFENIB|OJEMDA|DAY-?101|TAK-?580)\b"),
     "naporafenib": re.compile(r"\b(NAPORAFENIB|LXH-?254|ERAS-?254)\b"),
     "belvarafenib": re.compile(r"\b(BELVARAFENIB|HM-?95573|GDC-?5573)\b"),
-    "avutometinib": re.compile(r"\b(AVUTOMETINIB|VS-?6766|RO-?5126766|CH-?5126766)\b"),
+    "avutometinib": re.compile(r"\b(AVUTOMETINIB|AVMAPKI|VS-?6766|RO-?5126766|CH-?5126766)\b"),
     "tunlametinib": re.compile(r"\b(TUNLAMETINIB|HL-?085)\b"),
     "daraxonrasib": re.compile(r"\b(DARAXONRASIB|RMC-?6236)\b"),
     "pembrolizumab": re.compile(r"\b(PEMBROLIZUMAB|KEYTRUDA)\b"),
@@ -124,30 +129,50 @@ CONCOMITANT_PATTERNS: dict[str, re.Pattern[str]] = {
 ANY_TARGET_RE = re.compile("|".join(f"(?:{p.pattern})" for p in TARGET_DRUG_PATTERNS.values()))
 ANY_COMED_RE = re.compile("|".join(f"(?:{p.pattern})" for p in CONCOMITANT_PATTERNS.values()))
 
-# Strict word-bounded melanoma indication classifier & competing-malignancy exclusions
+# Strict word-bounded melanoma indication allowlist & explicit exclusions (zero anti-MDA5 / non-melanoma leakage)
+ANTI_MDA5_RE = re.compile(
+    r"(ANTI-?MELANOMA|DIFFERENTIATION-ASSOCIATED\s+PROTEIN\s*5|ANTI-?MDA5|\bMDA5\b)"
+)
+
 INDI_EXCLUDE_RE = re.compile(
-    r"\b(CANCER PAIN|TUMOUR PAIN|TUMOR PAIN|CANCER SURGERY|BENIGN|SCREENING|"
-    r"PROPHYLAXIS|PREVENTIVE|VACCINATION|NAUSEA|VOMITING|ANXIETY|DEPRESSION|"
-    r"MELANOCYTIC NAEVUS|MELANOCYTIC NEVUS|DYSPLASTIC NAEVUS|DYSPLASTIC NEVUS|"
-    r"GENE MUTATION|GENE FUSION|GENE REARRANGEMENT|BIOMARKER|PRODUCT USED FOR UNKNOWN INDICATION)\b"
+    r"(ANTI-?MELANOMA|DIFFERENTIATION-ASSOCIATED|ANTI-?MDA5|\bMDA5\b|\bANTIBODY\b|"
+    r"\bDERMATOMYOSITIS\b|\bAUTOIMMUNE\b|\bMYOSITIS\b|\bINTERSTITIAL LUNG\b|"
+    r"\bCANCER PAIN\b|\bTUMOUR PAIN\b|\bTUMOR PAIN\b|\bCANCER SURGERY\b|\bBENIGN\b|\bSCREENING\b|"
+    r"\bPROPHYLAXIS\b|\bPREVENTIVE\b|\bVACCINATION\b|\bNAUSEA\b|\bVOMITING\b|\bANXIETY\b|\bDEPRESSION\b|"
+    r"\bLYMPHATIC MAPPING\b|\bLYMPHODEPLETION\b|\bMELANOCYTIC NAEVUS\b|\bMELANOCYTIC NEVUS\b|"
+    r"\bDYSPLASTIC NAEVUS\b|\bDYSPLASTIC NEVUS\b|\bGENE MUTATION\b|\bMUTATION POSITIVE\b|"
+    r"\bGENE FUSION\b|\bGENE REARRANGEMENT\b|\bBIOMARKER\b|\bPRODUCT USED FOR UNKNOWN INDICATION\b|"
+    r"\bOFF LABEL\b|\bUNAPPROVED INDICATION\b)"
 )
 
+# Strict melanoma malignancy allowlist (explicit clinical melanoma PTs; excludes bare substring match on anti-MDA5)
 MELANOMA_INDI_RE = re.compile(
-    r"\b(MALIGNANT MELANOMA|METASTATIC MALIGNANT MELANOMA|MELANOMA|MELANOMA METASTATIC|"
-    r"MELANOMA RECURRENT|MELANOMA STAGE|CUTANEOUS MELANOMA|ACRAL LENTIGINOUS MELANOMA|"
-    r"NODULAR MELANOMA|SUPERFICIAL SPREADING MELANOMA|MUCOSAL MELANOMA|OCULAR MELANOMA|"
-    r"UVEAL MELANOMA|CHOROIDAL MELANOMA|MELANOMA IN SITU|MELANOMA OF THE)\b"
+    r"^(?:MALIGNANT MELANOMA(?:\b.*)?|METASTATIC MALIGNANT MELANOMA(?:\b.*)?|"
+    r"METASTATIC OCULAR MELANOMA(?:\b.*)?|MELANOMA METASTATIC(?:\b.*)?|"
+    r"MELANOMA RECURRENT(?:\b.*)?|MELANOMA STAGE(?:\b.*)?|MELANOMA IN SITU(?:\b.*)?|"
+    r"MELANOMA OF(?:\b.*)?|CUTANEOUS MELANOMA(?:\b.*)?|ACRAL LENTIGINOUS MELANOMA(?:\b.*)?|"
+    r"NODULAR MELANOMA(?:\b.*)?|SUPERFICIAL SPREADING MELANOMA(?:\b.*)?|"
+    r"MUCOSAL MELANOMA(?:\b.*)?|OCULAR MELANOMA(?:\b.*)?|UVEAL MELANOMA(?:\b.*)?|"
+    r"CHOROID(?:AL)? MELANOMA(?:\b.*)?|CILIARY BODY MELANOMA(?:\b.*)?|"
+    r"CONJUNCTIVAL MELANOMA(?:\b.*)?|INTRAOCULAR MELANOMA(?:\b.*)?|IRIS MELANOMA(?:\b.*)?|"
+    r"RETINAL MELANOMA(?:\b.*)?|DESMOPLASTIC MELANOMA(?:\b.*)?|"
+    r"CENTRAL NERVOUS SYSTEM MELANOMA(?:\b.*)?|GASTROINTESTINAL MELANOMA(?:\b.*)?|"
+    r"GENITOURINARY MELANOMA(?:\b.*)?|LOCALI[SZ]ED MELANOMA(?:\b.*)?|"
+    r"NA?EVOID MELANOMA(?:\b.*)?|OVARIAN MELANOMA(?:\b.*)?|"
+    r"PRIMARY PULMONARY MELANOMA(?:\b.*)?|URETHRAL MELANOMA(?:\b.*)?|"
+    r"AMELANOTIC MELANOMA(?:\b.*)?|LENTIGO MALIGNA MELANOMA(?:\b.*)?|"
+    r"MELANOMA)$"
 )
 
-# Competing primary non-melanoma malignancies on the SAME drug sequence (excluded for zero leakage)
+# Competing primary non-melanoma malignancies (used for diagnostic accounting alongside all-term allowlist purity)
 COMPETING_NON_MELANOMA_RE = re.compile(
     r"\b(NON-SMALL CELL LUNG|SMALL CELL LUNG|LUNG CANCER|LUNG ADENOCARCINOMA|LUNG NEOPLASM|"
-    r"COLORECTAL CANCER|COLON CANCER|RECTAL CANCER|THYROID CANCER|ANAPLASTIC THYROID|"
+    r"COLORECTAL CANCER|COLON CANCER|RECTAL CANCER|ANORECTAL NEOPLASM|THYROID CANCER|ANAPLASTIC THYROID|"
     r"PAPILLARY THYROID|FOLLICULAR THYROID|BREAST CANCER|PROSTATE CANCER|PANCREATIC CANCER|"
     r"OVARIAN CANCER|GASTRIC CANCER|OESOPHAGEAL CANCER|ESOPHAGEAL CANCER|BLADDER CANCER|"
-    r"ENDOMETRIAL CANCER|RENAL CELL|HEPATOCELLULAR|CHOLANGIOCARCINOMA|HEAD AND NECK|"
-    r"GLIOBLASTOMA|GLIOMA|ASTROCYTOMA|MEDULLOBLASTOMA|NEUROBLASTOMA|SARCOMA|"
-    r"MESOTHELIOMA|HISTIOCYTOSIS|ERDHEIM-CHESTER|LANGERHANS|LEUK[AE]*MIA|LYMPHOMA|"
+    r"ENDOMETRIAL CANCER|RENAL CELL|HEPATOCELLULAR|HEPATIC CANCER|CHOLANGIOCARCINOMA|HEAD AND NECK|"
+    r"TONSIL CANCER|VULVAL CANCER|GLIOBLASTOMA|GLIOMA|ASTROCYTOMA|MEDULLOBLASTOMA|NEUROBLASTOMA|SARCOMA|"
+    r"MESOTHELIOMA|HISTIOCYTOSIS|ERDHEIM-CHESTER|LANGERHANS|LEUK[AE]*MIA|LYMPHOMA|LYMPHOID NEOPLASM|"
     r"MYELOMA|MYELODYSPLASTIC|MYELOPROLIFERATIVE|CARCINOMA)\b"
 )
 
@@ -182,11 +207,20 @@ AE_CLUSTERS: dict[str, set[str]] = {
     "CPK_Rhabdo_Strict": {
         "BLOOD CREATINE PHOSPHOKINASE INCREASED", "RHABDOMYOLYSIS",
     },
-    "Acneiform_Rash_Cutaneous": {
+    "CPK_Lab_Increased_PT": {
+        "BLOOD CREATINE PHOSPHOKINASE INCREASED", "CREATINE PHOSPHOKINASE INCREASED",
+    },
+    "Rhabdomyolysis_StrictPT": {
+        "RHABDOMYOLYSIS",
+    },
+    "Broad_Cutaneous_Rash_14PT": {
         "DERMATITIS ACNEIFORM", "RASH", "RASH MACULO-PAPULAR", "RASH PAPULAR",
         "RASH ERYTHEMATOUS", "RASH PRURITIC", "RASH PUSTULAR", "ACNE",
         "PHOTOSENSITIVITY REACTION", "PALMAR-PLANTAR ERYTHRODYSAESTHESIA SYNDROME",
         "SKIN EXFOLIATION", "ERYTHEMA", "PRURITUS", "DRUG ERUPTION",
+    },
+    "Dermatitis_Acneiform_StrictPT": {
+        "DERMATITIS ACNEIFORM", "ACNE",
     },
     "Photosensitivity_Strict": {
         "PHOTOSENSITIVITY REACTION", "SUNBURN", "PHOTODERMATOSIS",
@@ -247,11 +281,29 @@ def bh_fdr(pvals: np.ndarray) -> np.ndarray:
     return q
 
 
+@lru_cache(maxsize=65536)
+def is_anti_mda5_term(pt: str) -> bool:
+    u = str(pt).strip().upper()
+    return ("MDA5" in u or "DIFFERENTIATION-ASSOCIATED" in u or "ANTI-MELANOMA" in u or "ANTIMELANOMA" in u) and bool(ANTI_MDA5_RE.search(u))
+
+
+@lru_cache(maxsize=65536)
 def is_pure_melanoma_indication(pt: str) -> bool:
     u = str(pt).strip().upper()
-    if not u or INDI_EXCLUDE_RE.search(u):
+    if "MELANOMA" not in u:
         return False
-    return bool(MELANOMA_INDI_RE.search(u))
+    if ANTI_MDA5_RE.search(u) or INDI_EXCLUDE_RE.search(u) or COMPETING_NON_MELANOMA_RE.search(u):
+        return False
+    return bool(MELANOMA_INDI_RE.match(u))
+
+
+def is_pure_melanoma_sequence(ipts: list[str]) -> bool:
+    """Strict all-term per-(PRIMARYID, DRUG_SEQ) allowlist purity:
+    Every recorded indication term on the qualifying drug sequence must independently
+    satisfy the pure melanoma allowlist (zero anti-MDA5, zero competing cancers,
+    zero autoimmune/non-malignant terms, zero biomarkers, zero procedures)."""
+    cleaned = [str(t).strip() for t in ipts if str(t).strip()]
+    return bool(cleaned) and all(is_pure_melanoma_indication(t) for t in cleaned)
 
 
 def run_indication_unit_tests() -> None:
@@ -264,28 +316,57 @@ def run_indication_unit_tests() -> None:
         "MELANOMA RECURRENT",
         "MUCOSAL MELANOMA",
         "UVEAL MELANOMA",
+        "CHOROID MELANOMA",
+        "DESMOPLASTIC MELANOMA",
+        "NODULAR MELANOMA",
+        "SUPERFICIAL SPREADING MELANOMA STAGE III",
     ]
     neg = [
+        "ANTI-MELANOMA DIFFERENTIATION-ASSOCIATED PROTEIN 5 ANTIBODY POSITIVE",
+        "ANTI-MDA5 ANTIBODY POSITIVE",
+        "DERMATOMYOSITIS",
+        "INTERSTITIAL LUNG DISEASE",
         "CANCER PAIN",
+        "LYMPHATIC MAPPING",
         "MELANOCYTIC NAEVUS",
         "DYSPLASTIC NEVUS",
         "BRAF GENE MUTATION",
+        "BRAF V600E MUTATION POSITIVE",
         "NRAS GENE MUTATION",
         "NON-SMALL CELL LUNG CANCER",
         "ANAPLASTIC THYROID CANCER",
+        "MALIGNANT LYMPHOID NEOPLASM",
+        "HEPATIC CANCER",
+        "MALIGNANT ANORECTAL NEOPLASM",
         "LOW-GRADE GLIOMA",
         "ACUTE MYELOID LEUKAEMIA",
         "BENIGN SKIN LESION",
         "MELANOMA SCREENING",
+        "PRODUCT USED FOR UNKNOWN INDICATION",
     ]
     for s in pos:
         assert is_pure_melanoma_indication(s), f"Failed positive melanoma test: {s}"
     for s in neg:
         assert not is_pure_melanoma_indication(s), f"Failed negative melanoma test: {s}"
-    assert bool(COMPETING_NON_MELANOMA_RE.search("NON-SMALL CELL LUNG CANCER"))
-    assert bool(COMPETING_NON_MELANOMA_RE.search("ANAPLASTIC THYROID CANCER"))
-    assert not bool(COMPETING_NON_MELANOMA_RE.search("METASTATIC MALIGNANT MELANOMA"))
-    print(f"Indication regex unit tests PASSED ({len(pos)}/{len(pos)} pos, {len(neg)}/{len(neg)} neg, competing-malignancy exclusions verified).")
+    # Strict all-term sequence purity tests
+    assert is_pure_melanoma_sequence(["MALIGNANT MELANOMA"])
+    assert is_pure_melanoma_sequence(["METASTATIC MALIGNANT MELANOMA", "MALIGNANT MELANOMA STAGE IV"])
+    impure_seqs = [
+        ["ANTI-MELANOMA DIFFERENTIATION-ASSOCIATED PROTEIN 5 ANTIBODY POSITIVE"],
+        ["MALIGNANT MELANOMA", "DERMATOMYOSITIS"],
+        ["MALIGNANT MELANOMA", "MALIGNANT LYMPHOID NEOPLASM"],
+        ["MALIGNANT MELANOMA", "HEPATIC CANCER"],
+        ["MALIGNANT MELANOMA", "BRAF GENE MUTATION"],
+        ["MALIGNANT MELANOMA", "LYMPHATIC MAPPING"],
+        ["MALIGNANT MELANOMA", "CANCER PAIN"],
+        ["MALIGNANT MELANOMA", "PRODUCT USED FOR UNKNOWN INDICATION"],
+    ]
+    for seq in impure_seqs:
+        assert not is_pure_melanoma_sequence(seq), f"Failed impure sequence rejection: {seq}"
+    print(
+        f"Indication allowlist & all-term sequence purity unit tests PASSED "
+        f"({len(pos)}/{len(pos)} pos, {len(neg)}/{len(neg)} neg, {len(impure_seqs)}/{len(impure_seqs)} impure sequences rejected)."
+    )
 
 
 def query_openfda_count_verify(endpoint: str, search_expr: str) -> int:
@@ -519,14 +600,16 @@ def parse_dailymed_labels() -> pd.DataFrame:
             if code_el is None:
                 continue
             code = code_el.attrib.get("code", "")
-            if code in ("34066-1", "43685-7", "34073-7", "34067-9", "34068-7"):
+            if code in ("34066-1", "43685-7", "34073-7", "34067-9", "34068-7", "34084-4"):
                 if code not in sec_texts or len(txt) > len(sec_texts[code]):
                     sec_texts[code] = txt
 
         wp = sec_texts.get("43685-7", "")
+        ar = sec_texts.get("34084-4", "")
         ddi = sec_texts.get("34073-7", "")
         ind = sec_texts.get("34067-9", "")
         up_wp = wp.upper()
+        up_ar = ar.upper()
 
         # Extract targeted Section 5 snippets for verbatim audit
         def find_sub(kw: str) -> str:
@@ -534,6 +617,11 @@ def parse_dailymed_labels() -> pd.DataFrame:
                 if kw in t.upper():
                     return s
             return ""
+
+        cpk_ar_excerpt = ""
+        m_cpk = re.search(r"(.{0,80}(?:creatine phosphokinase|CPK).{0,160})", ar, flags=re.I)
+        if m_cpk:
+            cpk_ar_excerpt = m_cpk.group(1).strip()
 
         rows.append(
             {
@@ -546,16 +634,18 @@ def parse_dailymed_labels() -> pd.DataFrame:
                 "Sec5_Cardiomyopathy_Warning": ("CARDIOMYOPATHY" in up_wp or "LEFT VENTRICULAR" in up_wp),
                 "Sec5_Ocular_RPED_RVO_Warning": ("OCULAR" in up_wp or "RETINOPATHY" in up_wp or "RETINAL" in up_wp),
                 "Sec5_Rhabdo_CPK_Warning": ("RHABDOMYOLYSIS" in up_wp or "CPK" in up_wp or "CREATINE PHOSPHOKINASE" in up_wp),
-                "Sec5_VTE_Warning": ("VENOUS THROMBOEMBOLISM" in up_wp),
+                "Sec6_1_CPK_Lab_Mention": ("CREATINE PHOSPHOKINASE" in up_ar or "CPK" in up_ar),
+                "Sec5_VTE_Warning": ("VENOUS THROMBOEMBOLI" in up_wp),
                 "Sec5_Hemorrhage_Warning": ("HEMORRHAGE" in up_wp),
                 "Sec5_Pyrexia_Warning": ("FEBRILE" in up_wp or "PYREXIA" in up_wp),
                 "Sec5_Photosensitivity_Warning": ("PHOTOSENSITIVITY" in up_wp),
-                "Sec5_Dermatologic_Warning": ("DERMATOLOGIC" in up_wp or "SKIN TOXICITY" in up_wp or "RASH" in up_wp),
-                "Sec5_Growth_Effect_Pediatric": ("EFFECT ON GROWTH" in up_wp or "GROWTH" in up_wp),
+                "Sec5_Dermatologic_Warning": ("DERMATOLOGIC" in up_wp or "SKIN TOXICITY" in up_wp or "RASH" in up_wp or "SKIN REACTION" in up_wp),
+                "Sec5_Growth_Effect_Pediatric": ("EFFECT ON GROWTH" in up_wp or "EFFECTS ON GROWTH" in up_wp or "GROWTH VELOCITY" in up_wp),
                 "Sec5_Ocular_Excerpt": (find_sub("OCULAR") or find_sub("RETIN") or find_sub("OPHTHALM"))[:360],
                 "Sec5_Cardio_Excerpt": (find_sub("CARDIOMYOPATHY") or find_sub("CARDIAC"))[:360],
                 "Sec5_CPK_Rhabdo_Excerpt": (find_sub("RHABDO") or find_sub("CPK"))[:360],
-                "Sec5_Other_Key_Excerpt": (find_sub("FEBRILE") or find_sub("PHOTO") or find_sub("HEMORRHAGE") or find_sub("DERMATOLOGIC"))[:360],
+                "Sec6_1_CPK_Excerpt": cpk_ar_excerpt[:300],
+                "Sec5_Other_Key_Excerpt": (find_sub("FEBRILE") or find_sub("PHOTO") or find_sub("HEMORRHAGE") or find_sub("DERMATOLOGIC") or find_sub("SKIN"))[:360],
                 "Sec7_DDI_Excerpt": ddi[:420],
                 "Indications_Excerpt": ind[:320],
             }
@@ -678,8 +768,12 @@ def main() -> None:
     target_case_comeds: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     target_case_drug_seqs: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     target_case_ther: dict[int, dict[str, list[tuple[tuple[int, int, bool] | None, tuple[int, int, bool] | None]]]] = defaultdict(lambda: defaultdict(list))
+    target_case_indis: dict[int, set[str]] = defaultdict(set)
 
+    n_mda5_excluded_seqs = 0
     n_competing_malignancy_excluded = 0
+    n_impure_coterm_seqs_excluded = 0
+    qualifying_mel_terms_audit: set[str] = set()
 
     pt_to_clusters: dict[str, list[str]] = defaultdict(list)
     for cname, ptset in AE_CLUSTERS.items():
@@ -782,21 +876,32 @@ def main() -> None:
                             seq_indis[(pid, iseq)].append(ipt)
 
                 for (pid, iseq), ipts in seq_indis.items():
+                    if pid in q_target_pids:
+                        for dkey, seqs in q_target_ps_ss_seqs.get(pid, {}).items():
+                            if iseq in seqs:
+                                target_case_indis[pid].update(t.upper() for t in ipts)
+
+                    if any(is_anti_mda5_term(t) for t in ipts):
+                        if iseq in q_ps_ss_seqs.get(pid, ()):
+                            n_mda5_excluded_seqs += 1
+                        continue
                     has_mel = any(is_pure_melanoma_indication(t) for t in ipts)
                     if not has_mel:
                         continue
-                    has_competing = any(
-                        bool(COMPETING_NON_MELANOMA_RE.search(t.upper())) and not is_pure_melanoma_indication(t)
-                        for t in ipts
-                    )
-                    if has_competing:
-                        n_competing_malignancy_excluded += 1
+                    # Enforce STRICT all-term per-(PRIMARYID, DRUG_SEQ) allowlist purity!
+                    if not is_pure_melanoma_sequence(ipts):
+                        if iseq in q_ps_ss_seqs.get(pid, ()):
+                            n_impure_coterm_seqs_excluded += 1
+                            if any(bool(COMPETING_NON_MELANOMA_RE.search(t.upper())) and not is_pure_melanoma_indication(t) for t in ipts):
+                                n_competing_malignancy_excluded += 1
                         continue
 
                     if iseq in q_ps_seqs.get(pid, ()):
                         q_mel_ps_pids.add(pid)
+                        qualifying_mel_terms_audit.update(t.upper() for t in ipts)
                     if iseq in q_ps_ss_seqs.get(pid, ()):
                         q_mel_ps_ss_pids.add(pid)
+                        qualifying_mel_terms_audit.update(t.upper() for t in ipts)
 
                     if pid in q_target_pids:
                         for dkey, seqs in q_target_ps_seqs.get(pid, {}).items():
@@ -887,9 +992,14 @@ def main() -> None:
                         edt = parse_faers_date_strict(parts[idx_edt])
                         target_case_ther[pid][dseq].append((sdt, edt))
 
+    # Post-scan zero-contamination runtime assertion on all qualifying melanoma indication terms
+    impure_survivors = [t for t in qualifying_mel_terms_audit if not is_pure_melanoma_indication(t)]
+    assert not impure_survivors, f"CONTAMINATION DETECTED in qualifying melanoma terms: {impure_survivors[:10]}"
+    assert not any(ANTI_MDA5_RE.search(t) for t in qualifying_mel_terms_audit), "Anti-MDA5 contamination detected!"
     print(
         f"Pass 2 complete: Melanoma PS N={len(mel_ps_pids):,} | Melanoma PS+SS N={len(mel_ps_ss_pids):,} "
-        f"| Competing-malignancy sequences excluded={n_competing_malignancy_excluded:,}"
+        f"| Anti-MDA5 seqs excluded={n_mda5_excluded_seqs:,} | Impure co-term seqs excluded={n_impure_coterm_seqs_excluded:,} "
+        f"(competing malignancies={n_competing_malignancy_excluded:,}) | Zero contamination verified ({len(qualifying_mel_terms_audit)} unique pure melanoma PTs)."
     )
 
     # ------------------------------------------------------------------
@@ -923,20 +1033,20 @@ def main() -> None:
         "trametinib_mono_mel_PS": drug_ps_mel_pids["trametinib"] - braf_any_all,
         "cobimetinib_mono_mel_PS": drug_ps_mel_pids["cobimetinib"] - braf_any_all,
     }
-    # Global (All-FAERS) strata for MEK mono, pan-RAF tovorafenib, and investigational NRAS agents
+    # Global (All-FAERS) strata for MEK mono, pan-RAF tovorafenib, RAF/MEK clamp avutometinib, and investigational NRAS agents
     global_strata: dict[str, set[int]] = {
         "binimetinib_mono_global": drug_ps_ss_pids["binimetinib"] - braf_any_all,
         "trametinib_mono_global": drug_ps_ss_pids["trametinib"] - braf_any_all,
         "cobimetinib_mono_global": drug_ps_ss_pids["cobimetinib"] - braf_any_all,
         "tovorafenib_global": drug_ps_ss_pids["tovorafenib"],
+        "avutometinib_global": drug_ps_ss_pids["avutometinib"],
         "naporafenib_global": drug_any_pids["naporafenib"],
         "belvarafenib_global": drug_any_pids["belvarafenib"],
-        "avutometinib_global": drug_any_pids["avutometinib"],
         "tunlametinib_global": drug_any_pids["tunlametinib"],
         "daraxonrasib_global": drug_any_pids["daraxonrasib"],
     }
 
-    # 1. Demographics & outcomes table
+    # 1. Demographics, outcomes & top recorded indications table
     demo_rows: list[dict[str, Any]] = []
     all_cohort_map = {**mel_strata, **mel_ps_only_strata, **global_strata}
     for cname, pids in all_cohort_map.items():
@@ -944,10 +1054,12 @@ def main() -> None:
         ages = [pid_meta[p][2] for p in pids if pid_meta[p][2] is not None]
         sexes = Counter(pid_meta[p][3] for p in pids)
         ctrys = Counter(pid_meta[p][4] for p in pids if pid_meta[p][4])
+        ind_cnt = Counter(t for p in pids for t in target_case_indis.get(p, ()))
         n_de = sum(1 for p in pids if "DE" in target_case_outcomes[p])
         n_ho = sum(1 for p in pids if "HO" in target_case_outcomes[p])
         n_lt = sum(1 for p in pids if "LT" in target_case_outcomes[p])
         top_ctry = ";".join(f"{k}:{v}" for k, v in ctrys.most_common(3))
+        top_indi = ";".join(f"{k}:{v}" for k, v in ind_cnt.most_common(3))
         demo_rows.append(
             {
                 "cohort": cname,
@@ -964,18 +1076,19 @@ def main() -> None:
                 "pct_hosp_HO": round(100.0 * n_ho / max(1, n), 2) if n else np.nan,
                 "n_lifethreat_LT": n_lt,
                 "top_countries": top_ctry,
+                "top_indications": top_indi,
             }
         )
     demo_df = pd.DataFrame(demo_rows)
     demo_df.to_csv(BASE_DIR / "faers_nras_cohort_demographics.csv", index=False)
     print(f"Wrote faers_nras_cohort_demographics.csv ({len(demo_df)} cohorts)")
 
-    # 2. Temporal trends (2020-2026Q3) for primary melanoma strata + tovorafenib
+    # 2. Temporal trends (2020-2026Q3) for primary melanoma strata + tovorafenib + avutometinib
     temp_rows: list[dict[str, Any]] = []
     for cname in [
         "binimetinib_mono_mel", "trametinib_mono_mel", "cobimetinib_mono_mel",
         "encorafenib_binimetinib_mel", "dabrafenib_trametinib_mel", "vemurafenib_cobimetinib_mel",
-        "tovorafenib_global",
+        "tovorafenib_global", "avutometinib_global",
     ]:
         pids = all_cohort_map[cname]
         yr_cnt = Counter(pid_meta[p][1] for p in pids)
@@ -1010,7 +1123,12 @@ def main() -> None:
     for cname in ["binimetinib_mono_mel_PS", "trametinib_mono_mel_PS", "cobimetinib_mono_mel_PS"]:
         pids = mel_ps_only_strata[cname]
         n_d = len(pids)
-        for ae in ["Ocular_RPED_RVO_Strict", "LVEF_Decreased_Strict", "CPK_Rhabdo_Strict", "Acneiform_Rash_Cutaneous", "Pyrexia_StrictPT", "Hemorrhage_Strict"]:
+        for ae in [
+            "Ocular_RPED_RVO_Strict", "LVEF_Decreased_Strict", "CPK_Rhabdo_Strict",
+            "CPK_Lab_Increased_PT", "Rhabdomyolysis_StrictPT",
+            "Broad_Cutaneous_Rash_14PT", "Dermatitis_Acneiform_StrictPT",
+            "Pyrexia_StrictPT", "Hemorrhage_Strict",
+        ]:
             a = sum(1 for p in pids if ae in target_case_aes[p])
             b = n_d - a
             c = mel_ps_ae_counts[ae] - a
@@ -1019,8 +1137,8 @@ def main() -> None:
             row.update(calc_disprop(a, b, c, d))
             disprop_rows.append(row)
 
-    # Global FAERS audit (including pan-RAF tovorafenib OJEMDA and global MEK mono)
-    for cname in ["tovorafenib_global", "binimetinib_mono_global", "trametinib_mono_global", "cobimetinib_mono_global"]:
+    # Global FAERS audit (pan-RAF tovorafenib OJEMDA, RAF/MEK clamp avutometinib AVMAPKI, and global MEK mono)
+    for cname in ["tovorafenib_global", "avutometinib_global", "binimetinib_mono_global", "trametinib_mono_global", "cobimetinib_mono_global"]:
         pids = global_strata[cname]
         n_d = len(pids)
         for ae in AE_CLUSTERS:
@@ -1040,6 +1158,7 @@ def main() -> None:
     print(f"Wrote faers_nras_disproportionality.csv ({len(disprop_df)} rows)")
 
     # 4. Head-to-Head Regimen Contrasts (strictly disjoint case sets!)
+    global_mek_pool = global_strata["binimetinib_mono_global"] | global_strata["trametinib_mono_global"] | global_strata["cobimetinib_mono_global"]
     h2h_specs = [
         ("binimetinib_mono_vs_enco_bini", mel_strata["binimetinib_mono_mel"], mel_strata["encorafenib_binimetinib_mel"], "Binimetinib mono vs Encorafenib+Binimetinib (Melanoma)"),
         ("trametinib_mono_vs_dabra_tram", mel_strata["trametinib_mono_mel"], mel_strata["dabrafenib_trametinib_mel"], "Trametinib mono vs Dabrafenib+Trametinib (Melanoma)"),
@@ -1047,7 +1166,8 @@ def main() -> None:
         ("binimetinib_mono_vs_trametinib_mono", mel_strata["binimetinib_mono_mel"], mel_strata["trametinib_mono_mel"], "Binimetinib mono vs Trametinib mono (Melanoma)"),
         ("enco_bini_vs_dabra_tram", mel_strata["encorafenib_binimetinib_mel"], mel_strata["dabrafenib_trametinib_mel"], "Encorafenib+Binimetinib vs Dabrafenib+Trametinib (Melanoma)"),
         ("mek_mono_vs_pembrolizumab", mel_strata["mek_mono_pooled_mel"], mel_strata["pembrolizumab_mel"], "MEK mono pooled vs Pembrolizumab (Melanoma)"),
-        ("tovorafenib_vs_mek_mono_global", global_strata["tovorafenib_global"], global_strata["binimetinib_mono_global"] | global_strata["trametinib_mono_global"] | global_strata["cobimetinib_mono_global"], "Tovorafenib (pan-RAF) vs MEK mono pooled (Global)"),
+        ("tovorafenib_vs_mek_mono_global", global_strata["tovorafenib_global"], global_mek_pool, "Tovorafenib (pan-RAF, pediatric LGG) vs MEK mono pooled (Global)"),
+        ("avutometinib_vs_mek_mono_global", global_strata["avutometinib_global"], global_mek_pool, "Avutometinib (RAF/MEK clamp, predominantly LGSOC) vs MEK mono pooled (Global)"),
     ]
     h2h_rows: list[dict[str, Any]] = []
     for hid, set_a, set_b, label in h2h_specs:
@@ -1157,6 +1277,9 @@ def main() -> None:
     print(f"Wrote faers_nras_ddi_summary.csv ({len(ddi_df)} DDI rows)")
 
     # Save audit metadata to .cache/
+    tov_pids = global_strata["tovorafenib_global"]
+    tov_cpk_only = [p for p in tov_pids if "CPK_Lab_Increased_PT" in target_case_aes[p] and "Rhabdomyolysis_StrictPT" not in target_case_aes[p]]
+    tov_rhabdo = [p for p in tov_pids if "Rhabdomyolysis_StrictPT" in target_case_aes[p]]
     meta_out = {
         "quarters": f"{QUARTERS[0]}-{QUARTERS[-1]}",
         "n_quarters": len(QUARTERS),
@@ -1165,13 +1288,21 @@ def main() -> None:
         "n_surviving_global_cases": total_global_cases,
         "n_melanoma_ps_cases": n_mel_ps,
         "n_melanoma_ps_ss_cases": n_mel_pss,
+        "n_mda5_seqs_excluded": n_mda5_excluded_seqs,
+        "n_impure_coterm_seqs_excluded": n_impure_coterm_seqs_excluded,
         "n_competing_malignancy_seqs_excluded": n_competing_malignancy_excluded,
+        "n_unique_pure_melanoma_pts": len(qualifying_mel_terms_audit),
+        "tovorafenib_cpk_only_n": len(tov_cpk_only),
+        "tovorafenib_cpk_only_hosp_n": sum(1 for p in tov_cpk_only if "HO" in target_case_outcomes[p]),
+        "tovorafenib_rhabdo_n": len(tov_rhabdo),
+        "tovorafenib_rhabdo_hosp_n": sum(1 for p in tov_rhabdo if "HO" in target_case_outcomes[p]),
         "openfda_cross_check": openfda_check,
     }
     (CACHE_DIR / "faers_nras_audit_meta.json").write_text(json.dumps(meta_out, indent=2), encoding="utf-8")
 
     print("\n=== PILLAR 3 COHORT COUNTS ===")
-    print(demo_df[["cohort", "universe", "n_cases", "median_age_yr", "pct_death_DE", "pct_hosp_HO"]].to_string(index=False))
+    print(demo_df[["cohort", "universe", "n_cases", "median_age_yr", "pct_death_DE", "pct_hosp_HO", "top_indications"]].to_string(index=False))
+    print(f"\nTovorafenib CPK disaggregation: CPK-only={len(tov_cpk_only)} (HO={meta_out['tovorafenib_cpk_only_hosp_n']}), Rhabdomyolysis={len(tov_rhabdo)} (HO={meta_out['tovorafenib_rhabdo_hosp_n']})")
 
 
 if __name__ == "__main__":

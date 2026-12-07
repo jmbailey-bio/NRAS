@@ -72,13 +72,13 @@ STRUCTURES: list[dict[str, Any]] = [
     {"pdb": "9BG3", "group": "RAS_ON_TriComplex", "target_chain": "A", "lig_chain": "C", "ligand": "A1AHB", "engineered_muts": "Q61K (oncogenic)", "note": "NRAS Q61K-GNP + CypA + Daraxonrasib (RMC-6236, A1AHB)"},
     {"pdb": "9BGD", "group": "RAS_ON_TriComplex", "target_chain": "A", "lig_chain": "C", "ligand": "A1AHB", "engineered_muts": "Q61L (oncogenic)", "note": "NRAS Q61L-GNP + CypA + Daraxonrasib (RMC-6236, A1AHB)"},
     {"pdb": "8TBI", "group": "RAS_ON_TriComplex", "target_chain": "A", "lig_chain": "C", "ligand": "ZNI", "engineered_muts": "None (WT)", "note": "NRAS WT-GNP + CypA + RMC-7977 (ZNI)"},
-    {"pdb": "9Y1X", "group": "Direct_NRAS_SwitchII", "target_chain": "A", "lig_chain": "A", "ligand": "A1CRW", "engineered_muts": "G12D + C118S (engineered)", "note": "NRAS G12D(C118S)-GDP + IACS-56676 (A1CRW; Switch-II Leu95 binder)"},
-    {"pdb": "9Y3W", "group": "Direct_NRAS_SwitchII", "target_chain": "A", "lig_chain": "A", "ligand": "A1CSD", "engineered_muts": "G12D + C118S (engineered)", "note": "NRAS G12D(C118S)-GDP + Compound 13 (A1CSD; Switch-II Leu95 binder)"},
-    {"pdb": "6ZIZ", "group": "Direct_NRAS_Allosteric", "target_chain": "A", "lig_chain": "A", "ligand": "EZZ", "engineered_muts": "Q61R (oncogenic)", "note": "NRAS Q61R-GTP + Compound 18 (EZZ; Switch-I/II allosteric pocket)"},
-    {"pdb": "8AZV", "group": "KRAS_His95_Comparator", "target_chain": "A", "lig_chain": "A", "ligand": "OFU", "engineered_muts": "None (KRAS WT)", "note": "KRAS WT-GDP + BI-2865 (OFU; His95 H-bond isoform selectivity control)"},
-    {"pdb": "7M0U", "group": "Downstream_MEK1", "target_chain": "B", "lig_chain": "B", "ligand": "QO7", "engineered_muts": "BRAF(16-mut):MEK1", "note": "BRAF:MEK1 + AMP-PNP + Binimetinib (QO7)"},
-    {"pdb": "7JUX", "group": "Downstream_MEK1", "target_chain": "C", "lig_chain": "C", "ligand": "QOM", "engineered_muts": "KSR1:MEK1", "note": "KSR1:MEK1 + AMP-PNP + Trametinib (QOM)"},
-    {"pdb": "6N0P", "group": "Downstream_PanRAF", "target_chain": "A", "lig_chain": "A", "ligand": "K81", "engineered_muts": "BRAF R509H-WT dimer", "note": "BRAF kinase dimer + Naporafenib (LXH254, K81)"},
+    {"pdb": "9Y1X", "group": "Direct_NRAS_SwitchII", "target_chain": "A", "lig_chain": "A", "ligand": "A1CRW", "engineered_muts": "G12D + C118S (engineered)", "note": "NRAS G12D(C118S)-GDP + IACS-56676 (A1CRW; GDP-OFF Asp12/Leu95 Switch-II binder)"},
+    {"pdb": "9Y3W", "group": "Direct_NRAS_SwitchII", "target_chain": "A", "lig_chain": "A", "ligand": "A1CSD", "engineered_muts": "G12D + C118S (engineered)", "note": "NRAS G12D(C118S)-GDP + Compound 13 (A1CSD; GDP-OFF Asp12/Leu95 Switch-II binder)"},
+    {"pdb": "6ZIZ", "group": "Direct_NRAS_Allosteric", "target_chain": "A", "lig_chain": "A", "ligand": "EZZ", "engineered_muts": "Q61R + C118S (sequence conflict)", "note": "NRAS Q61R(C118S)-GTP + Compound 18 (EZZ; Switch-I/II allosteric pocket; PAINS)"},
+    {"pdb": "8AZV", "group": "KRAS_His95_Comparator", "target_chain": "A", "lig_chain": "A", "ligand": "OFU", "engineered_muts": "C118S, R151G, E153D (KRAS engineered)", "note": "KRAS(C118S/R151G/E153D)-GDP + BI-2865 (OFU; His95 NE2 polar contact comparator)"},
+    {"pdb": "7M0U", "group": "Downstream_MEK1", "target_chain": "B", "lig_chain": "B", "ligand": "QO7", "engineered_muts": "BRAF WT kinase : MEK1(S218A, S222A)", "note": "BRAF:MEK1(S218A/S222A) + AMP-PNP + Binimetinib (QO7)"},
+    {"pdb": "7JUX", "group": "Downstream_MEK1", "target_chain": "C", "lig_chain": "C", "ligand": "QOM", "engineered_muts": "KSR1(D898E conflict) : MEK1 (chains A+C in BioAsm1)", "note": "KSR1(D898E):MEK1 + AMP-PNP + Trametinib (QOM; trimeric metadata, chains A+C)"},
+    {"pdb": "6N0P", "group": "Downstream_PanRAF", "target_chain": "A", "lig_chain": "A", "ligand": "K81", "engineered_muts": "BRAF WT Arg509 monomer (BioAsm1 chain A)", "note": "BRAF WT (Arg509) kinase monomer + Naporafenib (LXH254, K81)"},
 ]
 
 
@@ -249,10 +249,12 @@ def evaluate_exit_cone_6A(
     lig_centroid: np.ndarray,
     protein_coords: np.ndarray,
     protein_radii: np.ndarray,
+    linker_radius: float = 1.50,
 ) -> tuple[float, float]:
     """Check +6.0 A steric exit clearance DIRECTLY from `atom_pos` (never a neighbor!).
     Samples outward hemisphere rays (dot(ray, atom_pos - lig_centroid) > 0.15) at
-    2.0, 3.5, 5.0, and 6.0 A from `atom_pos` using a 1.70 A linker-carbon clash radius.
+    2.0, 3.5, 5.0, and 6.0 A from `atom_pos`, adding `linker_radius` (default 1.50 A;
+    1.70 A sensitivity also exported) to each protein heavy-atom vdW radius.
     Returns (pct_clear_rays_6A, best_ray_min_protein_dist_A).
     """
     outward = atom_pos - lig_centroid
@@ -264,14 +266,14 @@ def evaluate_exit_cone_6A(
     if len(rays) == 0:
         rays = u_out[None, :]
 
-    # Filter nearby protein atoms within 10 A of atom_pos
+    # Filter nearby protein atoms within 10.5 A of atom_pos
     diff0 = protein_coords - atom_pos
     d0 = np.sqrt(np.einsum("ij,ij->i", diff0, diff0))
     near = d0 < 10.5
     if not near.any():
         return (100.0, 10.5)
     pc = protein_coords[near]
-    pr = protein_radii[near] + 1.50  # heavy-atom + linker C/O clearance envelope
+    pr = protein_radii[near] + linker_radius  # protein vdW + linker atom clearance envelope
 
     clear_count = 0
     best_min_dist = 0.0
@@ -364,6 +366,11 @@ def main() -> None:
         n_lig_atoms = 0
         n_sym_imgs = 0
         min_dist_r95 = np.nan
+        r95_closest_pair = ""
+        min_dist_r95_sc = np.nan
+        r95_closest_sc_pair = ""
+        min_dist_r95_polar = np.nan
+        r95_closest_polar_pair = ""
         min_dist_r61 = np.nan
         best_exit_atom = ""
         best_exit_sasa = np.nan
@@ -430,12 +437,33 @@ def main() -> None:
             lig_sasa_bio = round(float(sasa_bio_arr.sum()), 2)
             lig_sasa_crys = round(float(sasa_crys_arr.sum()), 2)
 
-            # Distance from ligand to residue 95 (Leu95 in NRAS vs His95 in KRAS) and residue 61
+            # Distance from ligand to residue 95 (all heavy-atom, side-chain, and strict N/O polar contacts)
             if r95_res is not None:
                 a95, _ = filter_primary_atoms(r95_res)
                 if a95:
-                    c95 = np.array([[a.pos.x, a.pos.y, a.pos.z] for a in a95])
-                    min_dist_r95 = round(float(np.sqrt(((lc_bio[:, None, :] - c95[None, :, :]) ** 2).sum(axis=2)).min()), 2)
+                    all_pairs = []
+                    sc_pairs = []
+                    polar_pairs = []
+                    for la in lig_atoms_bio:
+                        for ra in a95:
+                            d = float(la.pos.dist(ra.pos))
+                            lbl = f"{la.name.strip()}-{ra.name.strip()}"
+                            all_pairs.append((d, lbl))
+                            if ra.name.strip() not in ("N", "CA", "C", "O", "OXT"):
+                                sc_pairs.append((d, lbl))
+                            if la.element.name in ("N", "O") and ra.element.name in ("N", "O"):
+                                polar_pairs.append((d, lbl))
+                    all_pairs.sort()
+                    min_dist_r95 = round(all_pairs[0][0], 2)
+                    r95_closest_pair = all_pairs[0][1]
+                    if sc_pairs:
+                        sc_pairs.sort()
+                        min_dist_r95_sc = round(sc_pairs[0][0], 2)
+                        r95_closest_sc_pair = sc_pairs[0][1]
+                    if polar_pairs:
+                        polar_pairs.sort()
+                        min_dist_r95_polar = round(polar_pairs[0][0], 2)
+                        r95_closest_polar_pair = polar_pairs[0][1]
             if r61_res is not None:
                 a61, _ = filter_primary_atoms(r61_res)
                 if a61:
@@ -489,7 +517,8 @@ def main() -> None:
                 a_obj = lig_atoms_bio[int(aidx)]
                 aname = a_obj.name.strip()
                 apos = lc_bio[int(aidx)]
-                pct_clr, best_min_d = evaluate_exit_cone_6A(apos, lig_centroid, bio_prot_coords, bio_prot_radii)
+                pct_clr, best_min_d = evaluate_exit_cone_6A(apos, lig_centroid, bio_prot_coords, bio_prot_radii, linker_radius=1.50)
+                pct_clr_170, _ = evaluate_exit_cone_6A(apos, lig_centroid, bio_prot_coords, bio_prot_radii, linker_radius=1.70)
                 # Nearest resolved-NZ surface lysine distance directly from THIS exit atom
                 if surf_lys_positions:
                     kdists = [(float(np.linalg.norm(apos - kp)), f"K{knum}") for _, knum, kp, _ in surf_lys_positions]
@@ -516,6 +545,7 @@ def main() -> None:
                         "sasa_crystal14A_A2": round(crys_by_name.get(aname, np.nan), 2),
                         "delta_bio_minus_crys_A2": round(float(sasa_bio_arr[int(aidx)]) - crys_by_name.get(aname, np.nan), 2),
                         "exit_cone_6A_clear_pct": pct_clr,
+                        "exit_cone_6A_clear_170A_sens_pct": pct_clr_170,
                         "exit_cone_6A_best_clearance_A": best_min_d,
                         "nearest_surface_lys": near_k_lbl,
                         "nearest_surface_lys_dist_A": near_k_dist,
@@ -544,6 +574,11 @@ def main() -> None:
                 "delta_bio_to_crys_A2": round(lig_sasa_bio - lig_sasa_crys, 2) if pd.notna(lig_sasa_bio) else np.nan,
                 "n_crystal_sym_images_14A": n_sym_imgs,
                 "min_dist_lig_to_r95_A": min_dist_r95,
+                "r95_closest_atom_pair": r95_closest_pair,
+                "min_dist_lig_to_r95_sc_A": min_dist_r95_sc,
+                "r95_closest_sc_pair": r95_closest_sc_pair,
+                "min_dist_lig_to_r95_polar_A": min_dist_r95_polar,
+                "r95_closest_polar_pair": r95_closest_polar_pair,
                 "min_dist_lig_to_r61_A": min_dist_r61,
                 "top_exit_atom": best_exit_atom,
                 "top_exit_atom_bioasm1_sasa_A2": best_exit_sasa,
