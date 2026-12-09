@@ -2,7 +2,7 @@
 
 Not yet passed internal AI review.
 
-[![Verified Reproducible](https://github.com/jmbailey-bio/NRAS/actions/workflows/verify.yml/badge.svg)](https://github.com/jmbailey-bio/NRAS/actions/workflows/verify.yml)
+[![Source and artifact checks](https://github.com/jmbailey-bio/NRAS/actions/workflows/verify.yml/badge.svg)](https://github.com/jmbailey-bio/NRAS/actions/workflows/verify.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24948630.svg)](https://doi.org/10.5281/zenodo.24948630)
 
 **Author:** Jacob M. Bailey ([ORCID: 0009-0000-6433-5772](https://orcid.org/0009-0000-6433-5772))  
